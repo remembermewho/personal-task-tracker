@@ -1,0 +1,241 @@
+@import 'tailwindcss';
+@import './fonts.css';
+@import './themes.css';
+
+@theme reference inline {
+  --color-*: initial;
+  --color-sidebar: var(--color-sidebar);
+  --color-bg: var(--color-bg);
+  --color-surface: var(--color-surface);
+  --color-surface-hover: var(--color-surface-hover);
+  --color-surface-active: var(--color-surface-active);
+  --color-line: var(--color-line);
+  --color-border: var(--color-border);
+  --color-border-hover: var(--color-border-hover);
+  --color-input: var(--color-input);
+  --color-fg: var(--color-fg);
+  --color-fg-muted: var(--color-fg-muted);
+  --color-fg-subtle: var(--color-fg-subtle);
+  --color-danger: var(--color-danger);
+  --color-danger-solid: var(--color-danger-solid);
+  --color-danger-solid-hover: var(--color-danger-solid-hover);
+  --color-success: var(--color-success);
+  --color-overlay: var(--color-overlay);
+  --color-sidebar-hover: var(--color-sidebar-hover);
+  --color-card-line: var(--color-card-line);
+  --color-danger-text: var(--color-danger-text);
+  --color-success-text: var(--color-success-text);
+  --color-accent: var(--color-accent);
+  --color-accent-hover: var(--color-accent-hover);
+  --color-accent-text: var(--color-accent-text);
+  --color-on-accent: var(--color-on-accent);
+  --color-in-progress: var(--color-in-progress);
+  --color-knob: var(--color-knob);
+  --color-white: var(--color-white);
+  --font-sans: var(--font-sans);
+  --shadow-window: var(--shadow-window);
+  --shadow-menu: var(--shadow-menu);
+  --shadow-drag: var(--shadow-drag);
+  --shadow-focus: var(--shadow-focus);
+}
+
+@theme {
+  --font-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+
+  --text-*: initial;
+  --text-title: calc(20px + var(--text-step));
+  --text-title--line-height: 28px;
+  --text-title--letter-spacing: -0.01em;
+  --text-task: calc(18px + var(--text-step));
+  --text-task--line-height: 26px;
+  --text-lead: calc(14px + var(--text-step));
+  --text-lead--line-height: 20px;
+  --text-body: calc(15px + var(--text-step));
+  --text-body--line-height: 22px;
+  --text-fixed: calc(13px + var(--text-step));
+  --text-fixed--line-height: 20px;
+  --text-meta: calc(13px + var(--text-step));
+  --text-meta--line-height: 18px;
+  --text-group: calc(12px + var(--text-step));
+  --text-group--line-height: 16px;
+  --text-tiny: calc(11px + var(--text-step));
+  --text-tiny--line-height: 14px;
+  --text-control: calc(16px + var(--text-step));
+  --text-control--line-height: 22px;
+  --text-code: calc(15px + var(--text-step));
+  --text-code--line-height: 20px;
+  --text-huge: calc(48px + var(--text-step));
+  --text-huge--line-height: 56px;
+
+  --spacing-control: 40px;
+  --spacing-nav: 36px;
+  --spacing-chip: 32px;
+  --spacing-segment: 36px;
+  --spacing-row: calc(36px + 2 * var(--text-step));
+
+  --radius-mark: 3px;
+  --radius-window: 10px;
+
+  --container-page: 880px;
+  --container-board: 1472px;
+  --container-task: 640px;
+  --container-dialog: 440px;
+
+  --default-transition-duration: 120ms;
+
+  --animate-fade: fade 180ms ease-out;
+  --animate-pop: pop 150ms ease-out;
+  --animate-window: window 180ms ease-out;
+  --animate-sheet: sheet 220ms ease-out;
+  --animate-drawer: drawer 180ms ease-out;
+  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
+
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: translateY(calc(4px * var(--motion)));
+    }
+  }
+  @keyframes window {
+    from {
+      opacity: 0;
+      transform: scale(calc(1 - 0.02 * var(--motion)));
+    }
+  }
+  @keyframes sheet {
+    from {
+      opacity: var(--motion);
+      transform: translateY(calc(100% * var(--motion)));
+    }
+  }
+  @keyframes drawer {
+    from {
+      opacity: var(--motion);
+      transform: translateX(calc(-100% * var(--motion)));
+    }
+  }
+  @keyframes shimmer {
+    50% {
+      opacity: 0.45;
+    }
+  }
+}
+
+:root {
+  --motion: 1;
+  --color-white: #ffffff;
+}
+
+@media (width >= 48rem) {
+  :root {
+    --text-body: calc(13px + var(--text-step));
+    --text-body--line-height: 20px;
+    --text-meta: calc(12px + var(--text-step));
+    --text-meta--line-height: 16px;
+    --text-control: calc(13px + var(--text-step));
+    --text-control--line-height: 20px;
+    --spacing-control: 32px;
+    --spacing-nav: 28px;
+    --spacing-chip: 24px;
+    --spacing-segment: 28px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion: 0;
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    font-feature-settings: var(--font-features);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-bg text-body text-fg;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  ::placeholder {
+    color: var(--color-fg-subtle);
+    opacity: 1;
+  }
+
+  :focus-visible {
+    outline: 2px solid color-mix(in oklab, var(--color-accent) 60%, transparent);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-border);
+    border-radius: 4px;
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--color-border) transparent;
+    }
+  }
+}
+
+@utility input-frame {
+  @apply rounded-md border border-border bg-input text-control text-fg outline-none transition-colors;
+  &:hover:not(:disabled) {
+    border-color: var(--color-border-hover);
+  }
+  &:focus,
+  &:focus-within,
+  &[aria-expanded='true'] {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-accent) 15%, transparent);
+  }
+  &[aria-invalid='true'] {
+    border-color: var(--color-danger);
+  }
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
+  }
+}
+
+@utility input {
+  @apply input-frame h-control w-full px-2.5;
+}
+
+@utility label {
+  @apply mb-1.5 block text-group font-medium text-fg-muted;
+}

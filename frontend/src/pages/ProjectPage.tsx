@@ -1,0 +1,167 @@
+import { useRef, useState } from 'react'
+import { useParams } from 'react-router'
+import { useCurrentUser, useProjects, useProjectTasks } from '../api/queries'
+import { PRIORITIES, PRIORITY_LABELS, STATUSES, STATUS_LABELS, type Task, type TaskPriority, type TaskStatus } from '../api/types'
+import { Group } from '../components/Group'
+import { InboxIcon, PriorityIcon, ProjectMark, SearchIcon, StatusIcon } from '../components/icons'
+import { KanbanBoard } from '../components/KanbanBoard'
+import { Select } from '../components/Select'
+import { TaskComposer } from '../components/TaskComposer'
+import { TaskList } from '../components/TaskRow'
+import { EmptyState, ErrorState, Kbd, Page, PageHeader, Segmented, SkeletonRows } from '../components/ui'
+import { useHotkey } from '../lib/hotkeys'
+import { NotFoundPage } from './NotFoundPage'
+
+type View = 'list' | 'board'
+
+const VIEW_KEY = 'project-view'
+const FILTERS_FROM = 5
+
+function readView(): View {
+  return localStorage.getItem(VIEW_KEY) === 'board' ? 'board' : 'list'
+}
+
+export function ProjectPage() {
+  const { id } = useParams()
+  return <ProjectView key={id} projectId={Number(id)} />
+}
+
+function ProjectView({ projectId }: { projectId: number }) {
+  const me = useCurrentUser()
+  const { data: projects, isPending: projectsPending } = useProjects()
+  const { data: tasks, isPending, isError, refetch } = useProjectTasks(projectId)
+  const [view, setView] = useState<View>(readView)
+  const [statusFilter, setStatusFilter] = useState<TaskStatus | 'open' | 'all'>('all')
+  const [priorityFilter, setPriorityFilter] = useState<TaskPriority | 'all'>('all')
+  const [search, setSearch] = useState('')
+  const searchRef = useRef<HTMLInputElement>(null)
+
+  useHotkey('Slash', () => searchRef.current?.focus())
+
+  const project = projects?.find((p) => p.id === projectId)
+
+  if (!Number.isFinite(projectId) || (!projectsPending && !project)) {
+    return <NotFoundPage />
+  }
+
+  const changeView = (next: View) => {
+    setView(next)
+    localStorage.setItem(VIEW_KEY, next)
+  }
+
+  const query = search.trim().toLowerCase()
+  const filtered = (tasks ?? []).filter(
+    (t) =>
+      (priorityFilter === 'all' || t.priority === priorityFilter) &&
+      (!query || t.title.toLowerCase().includes(query) || t.description.toLowerCase().includes(query)),
+  )
+  const listStatuses: TaskStatus[] =
+    statusFilter === 'all' ? ['in_progress', 'todo', 'done'] : statusFilter === 'open' ? ['in_progress', 'todo'] : [statusFilter]
+
+  const groups = listStatuses
+    .map((status) => ({ status, items: filtered.filter((t) => t.status === status) }))
+    .filter((group) => group.items.length > 0)
+  const nothingFound = tasks && tasks.length > 0 && (view === 'list' ? groups : filtered).length === 0
+  const showFilters = (tasks?.length ?? 0) > FILTERS_FROM
+
+  return (
+    <Page wide={view === 'board'}>
+      <PageHeader
+        title={
+          <span className="flex items-center gap-2.5">
+            {project && <ProjectMark color={project.color} large />}
+            <span className="min-w-0 break-words">{project?.name ?? 'Проект'}</span>
+          </span>
+        }
+        subtitle={project?.is_inbox ? 'Задачи, для которых проект ещё не выбран' : project?.archived && 'В архиве'}
+        actions={
+          <Segmented
+            label="Вид"
+            value={view}
+            onChange={changeView}
+            options={[
+              { value: 'list', label: 'Список' },
+              { value: 'board', label: 'Канбан' },
+            ]}
+          />
+        }
+      />
+
+      {showFilters && (
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <label className="input-frame flex h-control w-full items-center gap-2 px-2 md:h-7 md:w-56">
+            <SearchIcon size={14} className="text-fg-subtle" />
+            <input
+              ref={searchRef}
+              aria-label="Поиск по задачам"
+              className="min-w-0 flex-1 bg-transparent outline-none"
+              placeholder="Поиск по задачам"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+            <Kbd>/</Kbd>
+          </label>
+          {view === 'list' && (
+            <Select
+              variant="chip"
+              label="Фильтр по статусу"
+              value={statusFilter}
+              onChange={setStatusFilter}
+              options={[
+                { value: 'all', label: 'Все статусы' },
+                { value: 'open', label: 'Незавершённые' },
+                ...STATUSES.map((value) => ({ value, label: STATUS_LABELS[value], icon: <StatusIcon status={value} /> })),
+              ]}
+            />
+          )}
+          <Select
+            variant="chip"
+            label="Фильтр по приоритету"
+            value={priorityFilter}
+            onChange={setPriorityFilter}
+            options={[
+              { value: 'all', label: 'Любой приоритет' },
+              ...PRIORITIES.map((value) => ({
+                value,
+                label: PRIORITY_LABELS[value],
+                chipLabel: `${PRIORITY_LABELS[value]} приоритет`,
+                icon: <PriorityIcon priority={value} />,
+              })),
+            ]}
+          />
+        </div>
+      )}
+
+      <div className="max-w-page">
+        <TaskComposer projectId={projectId} />
+
+        {isPending && <SkeletonRows />}
+        {isError && <ErrorState message="Не удалось загрузить задачи" onRetry={() => refetch()} />}
+
+        {tasks && tasks.length === 0 && (
+          <EmptyState
+            icon={<InboxIcon size={24} />}
+            title="Задач нет — добавьте первую"
+            hint="Напишите, что нужно сделать, в поле выше и нажмите Enter."
+          />
+        )}
+
+        {nothingFound && <EmptyState icon={<SearchIcon size={24} />} title="Ничего не найдено" hint="Попробуйте изменить фильтры." />}
+
+        {view === 'list' && <TaskGroups groups={groups} timezone={me.timezone} />}
+      </div>
+
+      {view === 'board' && tasks && filtered.length > 0 && (
+        <KanbanBoard projectId={projectId} tasks={filtered} allTasks={tasks} timezone={me.timezone} />
+      )}
+    </Page>
+  )
+}
+
+function TaskGroups({ groups, timezone }: { groups: { status: TaskStatus; items: Task[] }[]; timezone: string }) {
+  return groups.map((group) => (
+    <Group key={group.status} title={STATUS_LABELS[group.status]} icon={<StatusIcon status={group.status} />} count={group.items.length}>
+      <TaskList tasks={group.items} timezone={timezone} />
+    </Group>
+  ))
+}
