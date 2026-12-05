@@ -69,7 +69,7 @@ export function Popover({ anchorRef, role, label, align = 'start', matchWidth = 
   }, [anchorRef])
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Tab') {
+    if (event.key === 'Tab' && role !== 'dialog') {
       onClose()
       return
     }
@@ -87,6 +87,10 @@ export function Popover({ anchorRef, role, label, align = 'start', matchWidth = 
       role={role}
       aria-label={label}
       onKeyDown={onKeyDown}
+      onBlur={(event) => {
+        const next = event.relatedTarget as Node | null
+        if (role === 'dialog' && next && !panelRef.current?.contains(next) && !anchorRef.current?.contains(next)) onClose()
+      }}
       className="fixed z-50 min-w-44 animate-pop overflow-y-auto rounded-lg bg-surface p-1 shadow-menu"
     >
       {children}

@@ -9,6 +9,7 @@ import { toast } from '../lib/toast'
 import { MIN_PASSWORD_LENGTH, validateNewPassword } from '../lib/password'
 import { AppearanceSection } from '../components/AppearanceSection'
 import { Button } from '../components/Button'
+import { TimeField } from '../components/DateField'
 import { SettingsSection } from '../components/SettingsSection'
 import { FormError, Page, PageHeader, Toggle } from '../components/ui'
 import { TimezoneSelect } from '../components/TimezoneSelect'
@@ -32,6 +33,7 @@ function ProfileForm({ me }: { me: Me }) {
   const [timezone, setTimezone] = useState(me.timezone)
   const [digestEnabled, setDigestEnabled] = useState(me.digest_enabled)
   const [digestTime, setDigestTime] = useState(me.digest_time)
+  const [timeInvalid, setTimeInvalid] = useState(false)
   const queryClient = useQueryClient()
 
   const mutation = useMutation({
@@ -80,17 +82,10 @@ function ProfileForm({ me }: { me: Me }) {
             <label className="label" htmlFor="digest-time">
               Время
             </label>
-            <input
-              id="digest-time"
-              type="time"
-              step={60}
-              className="input w-28 tabular-nums"
-              value={digestTime}
-              onChange={(event) => setDigestTime(event.target.value)}
-            />
+            <TimeField id="digest-time" label="Время" value={digestTime} onChange={setDigestTime} className="w-28" onErrorChange={setTimeInvalid} />
           </div>
         )}
-        <Button type="submit" variant="primary" loading={mutation.isPending} disabled={!dirty || !digestTime}>
+        <Button type="submit" variant="primary" loading={mutation.isPending} disabled={!dirty || !digestTime || timeInvalid}>
           Сохранить
         </Button>
       </form>

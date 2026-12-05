@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { addDays, formatDate, todayIn } from '../lib/dates'
+import { DateField } from './DateField'
 import { CalendarIcon } from './icons'
 import { Select, type SelectOption } from './Select'
 
@@ -28,14 +29,15 @@ export function DueSelect({ value, onChange, timezone }: DueSelectProps) {
 
   if (picking) {
     return (
-      <input
-        type="date"
-        aria-label="Срок"
-        autoFocus
-        className="input-frame h-chip px-2 tabular-nums"
-        value={value ?? ''}
-        onChange={(event) => onChange(event.target.value || null)}
-        onBlur={() => setPicking(false)}
+      <DateField
+        size="chip"
+        label="Срок"
+        value={value}
+        today={today}
+        autoOpen
+        className="w-32"
+        onChange={onChange}
+        onDismiss={() => setPicking(false)}
       />
     )
   }

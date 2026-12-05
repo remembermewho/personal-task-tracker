@@ -9,6 +9,7 @@ import { confirmAction } from '../lib/confirm'
 import { addDays, formatDateTime, todayIn, zonedParts } from '../lib/dates'
 import { toast } from '../lib/toast'
 import { Button, IconButton } from '../components/Button'
+import { DateField, TimeField } from '../components/DateField'
 import { BellIcon, PriorityIcon, ProjectMark, StatusIcon, TrashIcon } from '../components/icons'
 import { Menu } from '../components/Menu'
 import { Modal } from '../components/Modal'
@@ -154,20 +155,14 @@ function TaskEditor({ task, deleting, onDelete }: { task: Task; deleting: boolea
           />
         </Property>
         <Property label="Срок">
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="date"
-              aria-label="Срок"
-              className="input w-36 tabular-nums max-md:w-full"
-              value={task.due_date ?? ''}
-              onChange={(event) => save({ due_date: event.target.value || null })}
-            />
+          <div className="flex flex-wrap items-start gap-2">
+            <DateField label="Срок" value={task.due_date} today={today} onChange={(due_date) => save({ due_date })} className="w-36 max-md:w-full" />
             {dueOptions.map((option) => (
               <button
                 key={option.label}
                 type="button"
                 aria-pressed={option.value === task.due_date}
-                className="h-chip rounded-md border border-border px-2 text-meta text-fg-muted transition-colors hover:border-border-hover hover:text-fg aria-pressed:bg-surface-active aria-pressed:text-fg"
+                className="h-chip rounded-md border border-border px-2 text-meta md:mt-1 text-fg-muted transition-colors hover:border-border-hover hover:text-fg aria-pressed:bg-surface-active aria-pressed:text-fg"
                 onClick={() => save({ due_date: option.value })}
               >
                 {option.label}
@@ -249,6 +244,9 @@ function Reminders({ task }: { task: Task }) {
   const [initial] = useState(() => defaultReminder(task, timezone))
   const [date, setDate] = useState(initial.date)
   const [time, setTime] = useState(initial.time)
+  const [dateInvalid, setDateInvalid] = useState(false)
+  const [timeInvalid, setTimeInvalid] = useState(false)
+  const today = todayIn(timezone)
 
   const create = useMutation({
     mutationFn: () => api<Reminder>(`/tasks/${task.id}/reminders`, { method: 'POST', body: { remind_at: `${date}T${time}` } }),
@@ -274,24 +272,19 @@ function Reminders({ task }: { task: Task }) {
 
   return (
     <>
-      <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
-        <input
-          type="date"
-          className="input w-36 tabular-nums max-md:w-full"
-          aria-label="Дата напоминания"
-          min={todayIn(timezone)}
+      <form onSubmit={submit} className="flex flex-wrap items-start gap-2">
+        <DateField
+          label="Дата напоминания"
           value={date}
-          onChange={(event) => setDate(event.target.value)}
+          today={today}
+          min={today}
+          required
+          onChange={(next) => next && setDate(next)}
+          onErrorChange={setDateInvalid}
+          className="w-36 max-md:w-full"
         />
-        <input
-          type="time"
-          step={60}
-          className="input w-24 tabular-nums max-md:w-auto max-md:flex-1"
-          aria-label="Время напоминания"
-          value={time}
-          onChange={(event) => setTime(event.target.value)}
-        />
-        <Button type="submit" loading={create.isPending} disabled={!date || !time}>
+        <TimeField label="Время напоминания" value={time} onChange={setTime} onErrorChange={setTimeInvalid} className="w-24 max-md:flex-1" />
+        <Button type="submit" loading={create.isPending} disabled={!date || !time || dateInvalid || timeInvalid}>
           Добавить
         </Button>
       </form>
