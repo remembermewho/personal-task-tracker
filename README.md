@@ -54,8 +54,8 @@ make build
 
    ```
    APP_ENV=production
-   APP_URL=https://task.asmanlabs.com
-   DOMAIN=task.asmanlabs.com
+   APP_URL=#https://example.com 
+   DOMAIN=#example.com
    POSTGRES_USER=tracker
    POSTGRES_PASSWORD=...
    POSTGRES_DB=tracker
