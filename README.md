@@ -48,7 +48,7 @@ make build
 
 ## Деплой
 
-1. A-запись `task` → IP сервера. Проверить, что `ping task.asmanlabs.com` отвечает нужным IP, иначе Caddy не получит сертификат.
+1. A-запись `task` → IP сервера. Проверить, что `ping #yourdomainname.com` отвечает нужным IP, иначе Caddy не получит сертификат.
 2. Docker: `curl -fsSL https://get.docker.com | sh`
 3. Склонировать репозиторий, `cp .env.example .env`, заполнить:
 
@@ -70,7 +70,7 @@ make build
    `DATABASE_URL` и `HTTP_ADDR` в проде не нужны, их задаёт compose. `chmod 600 .env`.
 
 4. `docker compose up -d --build`
-5. https://task.asmanlabs.com/healthz должен вернуть `{"status":"ok"}`. Логи: `docker compose logs -f app caddy`.
+5. https://yourdomainname.com/healthz должен вернуть `{"status":"ok"}`. Логи: `docker compose logs -f app caddy`.
 
 Обновление:
 
