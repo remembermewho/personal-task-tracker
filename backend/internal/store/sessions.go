@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"time"
 )
 
@@ -57,10 +58,14 @@ func (s *Store) DeleteOtherSessions(ctx context.Context, userID, keepSessionID i
 	return err
 }
 
+const expiredCodesGrace = 24 * time.Hour
+
 func (s *Store) DeleteExpired(ctx context.Context, now time.Time) error {
 	if _, err := s.pool.Exec(ctx, `DELETE FROM sessions WHERE expires_at <= $1`, now); err != nil {
-		return err
+		return fmt.Errorf("delete expired sessions: %w", err)
 	}
-	_, err := s.pool.Exec(ctx, `DELETE FROM one_time_codes WHERE expires_at <= $1 - interval '1 day'`, now)
-	return err
+	if _, err := s.pool.Exec(ctx, `DELETE FROM one_time_codes WHERE expires_at <= $1`, now.Add(-expiredCodesGrace)); err != nil {
+		return fmt.Errorf("delete expired one-time codes: %w", err)
+	}
+	return nil
 }
