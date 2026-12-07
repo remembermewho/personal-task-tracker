@@ -1,7 +1,10 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useParams } from 'react-router'
-import { useCurrentUser, useProjects, useProjectTasks } from '../api/queries'
+import { ApiError } from '../api/client'
+import { keys, useCurrentUser, useMembers, useProjects, useProjectTasks } from '../api/queries'
 import { PRIORITIES, PRIORITY_LABELS, STATUSES, STATUS_LABELS, type Task, type TaskPriority, type TaskStatus } from '../api/types'
+import { assigneeFilterOptions, matchesAssignee } from '../components/assignee'
 import { Group } from '../components/Group'
 import { InboxIcon, PriorityIcon, ProjectMark, SearchIcon, StatusIcon } from '../components/icons'
 import { KanbanBoard } from '../components/KanbanBoard'
@@ -29,18 +32,27 @@ export function ProjectPage() {
 function ProjectView({ projectId }: { projectId: number }) {
   const me = useCurrentUser()
   const { data: projects, isPending: projectsPending } = useProjects()
-  const { data: tasks, isPending, isError, refetch } = useProjectTasks(projectId)
+  const project = projects?.find((p) => p.id === projectId)
+  const shared = project?.is_shared ?? false
+  const { data: tasks, isPending, isError, error, refetch } = useProjectTasks(projectId, shared)
+  const { data: members } = useMembers(projectId, shared)
   const [view, setView] = useState<View>(readView)
   const [statusFilter, setStatusFilter] = useState<TaskStatus | 'open' | 'all'>('all')
   const [priorityFilter, setPriorityFilter] = useState<TaskPriority | 'all'>('all')
+  const [assigneeFilter, setAssigneeFilter] = useState('all')
   const [search, setSearch] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
 
   useHotkey('Slash', () => searchRef.current?.focus())
 
-  const project = projects?.find((p) => p.id === projectId)
+  const lostAccess = error instanceof ApiError && error.status === 404
+  const queryClient = useQueryClient()
 
-  if (!Number.isFinite(projectId) || (!projectsPending && !project)) {
+  useEffect(() => {
+    if (lostAccess) queryClient.invalidateQueries({ queryKey: keys.projects })
+  }, [lostAccess, queryClient])
+
+  if (!Number.isFinite(projectId) || (!projectsPending && !project) || lostAccess) {
     return <NotFoundPage />
   }
 
@@ -53,6 +65,7 @@ function ProjectView({ projectId }: { projectId: number }) {
   const filtered = (tasks ?? []).filter(
     (t) =>
       (priorityFilter === 'all' || t.priority === priorityFilter) &&
+      (!shared || matchesAssignee(assigneeFilter, t.assignee_id, me.id)) &&
       (!query || t.title.toLowerCase().includes(query) || t.description.toLowerCase().includes(query)),
   )
   const listStatuses: TaskStatus[] =
@@ -73,7 +86,13 @@ function ProjectView({ projectId }: { projectId: number }) {
             <span className="min-w-0 break-words">{project?.name ?? 'Проект'}</span>
           </span>
         }
-        aside={project?.is_inbox ? 'Задачи, для которых проект ещё не выбран' : project?.archived && 'В архиве'}
+        aside={
+          project?.is_inbox
+            ? 'Задачи, для которых проект ещё не выбран'
+            : project?.archived
+              ? 'В архиве'
+              : shared && <Progress done={doneCount(tasks, project?.done_tasks)} total={tasks?.length ?? project?.total_tasks ?? 0} />
+        }
         actions={
           <Segmented
             label="Вид"
@@ -131,6 +150,15 @@ function ProjectView({ projectId }: { projectId: number }) {
                 })),
               ]}
             />
+            {shared && (
+              <Select
+                variant="chip"
+                label="Фильтр по исполнителю"
+                value={assigneeFilter}
+                onChange={setAssigneeFilter}
+                options={assigneeFilterOptions(members, me.id)}
+              />
+            )}
           </div>
         )}
 
@@ -174,4 +202,27 @@ function TaskGroups({
       <TaskList tasks={group.items} timezone={timezone} />
     </Group>
   ))
+}
+
+function doneCount(tasks: Task[] | undefined, fallback = 0) {
+  return tasks ? tasks.filter((t) => t.status === 'done').length : fallback
+}
+
+function Progress({ done, total }: { done: number; total: number }) {
+  const percent = total > 0 ? Math.round((done / total) * 100) : 0
+  return (
+    <span className="inline-flex items-center gap-2 text-group text-fg-muted tabular-nums">
+      {`${done} из ${total} готово`}
+      <span
+        role="progressbar"
+        aria-label="Прогресс проекта"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+        className="h-1 w-16 overflow-hidden rounded-full bg-surface-active"
+      >
+        <span className="block h-full rounded-full bg-success transition-[width]" style={{ width: `${percent}%` }} />
+      </span>
+    </span>
+  )
 }

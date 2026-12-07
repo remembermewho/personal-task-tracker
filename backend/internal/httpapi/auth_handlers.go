@@ -297,6 +297,9 @@ func (s *Server) updateProfile(w http.ResponseWriter, r *http.Request) {
 		Accent        *string `json:"accent"`
 		Font          *string `json:"font"`
 		TextSize      *string `json:"text_size"`
+
+		NotifyAssigned *bool `json:"notify_assigned"`
+		NotifyDone     *bool `json:"notify_done"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -346,6 +349,9 @@ func (s *Server) updateProfile(w http.ResponseWriter, r *http.Request) {
 		Accent:        req.Accent,
 		Font:          req.Font,
 		TextSize:      req.TextSize,
+
+		NotifyAssigned: req.NotifyAssigned,
+		NotifyDone:     req.NotifyDone,
 	})
 	if err != nil {
 		s.storeError(w, r, err)

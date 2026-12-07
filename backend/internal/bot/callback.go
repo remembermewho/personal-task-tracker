@@ -47,6 +47,9 @@ const (
 
 	ActDigestToggle = "sd"
 	ActDigestTime   = "st"
+
+	ActAssignedStart = "aw"
+	ActNewAssignee   = "ne"
 )
 
 type argKind int
@@ -98,6 +101,9 @@ var actions = map[string]argKind{
 
 	ActDigestToggle: argNone,
 	ActDigestTime:   argClock,
+
+	ActAssignedStart: argNone,
+	ActNewAssignee:   argNone,
 }
 
 const (

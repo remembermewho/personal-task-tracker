@@ -1,7 +1,10 @@
 package httpapi
 
 import (
+	"context"
+	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/remembermewho/personal-task-tracker/backend/internal/store"
@@ -26,7 +29,12 @@ func (s *Server) listProjectTasks(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, "Неизвестный статус")
 		return
 	}
-	tasks, err := s.store.ListProjectTasks(r.Context(), identity(r).User.ID, projectID, status)
+	assignee := r.URL.Query().Get("assignee")
+	if !validAssigneeFilter(assignee) {
+		badRequest(w, "Неизвестный фильтр по исполнителю")
+		return
+	}
+	tasks, err := s.store.ListProjectTasksFiltered(r.Context(), identity(r).User.ID, projectID, status, assignee)
 	if err != nil {
 		s.storeError(w, r, err)
 		return
@@ -78,11 +86,13 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 		Status      string  `json:"status"`
 		Priority    string  `json:"priority"`
 		DueDate     *string `json:"due_date"`
+		AssigneeID  *int64  `json:"assignee_id"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
 	}
 	in := store.TaskInput{
+		AssigneeID:  req.AssigneeID,
 		Title:       strings.TrimSpace(req.Title),
 		Description: strings.TrimSpace(req.Description),
 		Status:      req.Status,
@@ -98,11 +108,13 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 	if !validateTaskFields(w, taskFields{title: &in.Title, description: &in.Description, status: &in.Status, priority: &in.Priority, dueDate: in.DueDate}) {
 		return
 	}
-	task, err := s.store.CreateTask(r.Context(), identity(r).User.ID, projectID, in, s.now())
+	user := identity(r).User
+	task, err := s.store.CreateTask(r.Context(), user.ID, projectID, in, s.now())
 	if err != nil {
 		s.storeError(w, r, err)
 		return
 	}
+	s.notifyAsync(func(ctx context.Context) { s.collab.TaskCreated(ctx, user, task) })
 	writeJSON(w, http.StatusCreated, task)
 }
 
@@ -134,6 +146,7 @@ func (s *Server) updateTask(w http.ResponseWriter, r *http.Request) {
 		DueDate     store.Optional[string] `json:"due_date"`
 		ProjectID   *int64                 `json:"project_id"`
 		Position    *int                   `json:"position"`
+		AssigneeID  store.Optional[int64]  `json:"assignee_id"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -147,7 +160,8 @@ func (s *Server) updateTask(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, "Позиция не может быть отрицательной")
 		return
 	}
-	task, err := s.store.UpdateTask(r.Context(), identity(r).User.ID, taskID, store.TaskUpdate{
+	user := identity(r).User
+	change, err := s.store.UpdateTaskChange(r.Context(), user.ID, taskID, store.TaskUpdate{
 		Title:       req.Title,
 		Description: req.Description,
 		Status:      req.Status,
@@ -155,12 +169,14 @@ func (s *Server) updateTask(w http.ResponseWriter, r *http.Request) {
 		DueDate:     req.DueDate,
 		ProjectID:   req.ProjectID,
 		Position:    req.Position,
+		AssigneeID:  req.AssigneeID,
 	}, s.now())
 	if err != nil {
 		s.storeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, task)
+	s.notifyAsync(func(ctx context.Context) { s.collab.TaskChanged(ctx, user, change) })
+	writeJSON(w, http.StatusOK, change.After)
 }
 
 func (s *Server) deleteTask(w http.ResponseWriter, r *http.Request) {
@@ -169,7 +185,12 @@ func (s *Server) deleteTask(w http.ResponseWriter, r *http.Request) {
 		notFoundError(w)
 		return
 	}
-	if err := s.store.DeleteTask(r.Context(), identity(r).User.ID, taskID); err != nil {
+	err := s.store.DeleteTask(r.Context(), identity(r).User.ID, taskID)
+	if errors.Is(err, store.ErrForbidden) {
+		writeError(w, http.StatusForbidden, "forbidden", "Удалить задачу может только её автор или владелец проекта")
+		return
+	}
+	if err != nil {
 		s.storeError(w, r, err)
 		return
 	}
@@ -255,4 +276,12 @@ func (s *Server) deleteReminder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	noContent(w)
+}
+
+func validAssigneeFilter(v string) bool {
+	if v == store.AssigneeAll || v == store.AssigneeMe || v == store.AssigneeNone {
+		return true
+	}
+	id, err := strconv.ParseInt(v, 10, 64)
+	return err == nil && id > 0
 }

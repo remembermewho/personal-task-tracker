@@ -17,6 +17,7 @@ export type NewTask = {
   due_date?: string | null
   status?: TaskStatus
   priority?: TaskPriority
+  assignee_id?: number | null
 }
 
 export function useCreateTask() {

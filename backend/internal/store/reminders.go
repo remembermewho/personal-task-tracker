@@ -28,7 +28,7 @@ func (s *Store) ListReminders(ctx context.Context, userID, taskID int64) ([]Remi
 	}
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, task_id, remind_at, sent_at, created_at FROM reminders
-		WHERE task_id = $1 ORDER BY remind_at, id`, taskID)
+		WHERE task_id = $1 AND user_id = $2 ORDER BY remind_at, id`, taskID, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -45,8 +45,8 @@ func (s *Store) CreateReminder(ctx context.Context, userID, taskID int64, remind
 	}
 	var r Reminder
 	err := s.pool.QueryRow(ctx, `
-		INSERT INTO reminders (task_id, remind_at, created_at) VALUES ($1, $2, $3)
-		RETURNING id, task_id, remind_at, sent_at, created_at`, taskID, remindAt, now,
+		INSERT INTO reminders (task_id, remind_at, created_at, user_id) VALUES ($1, $2, $3, $4)
+		RETURNING id, task_id, remind_at, sent_at, created_at`, taskID, remindAt, now, userID,
 	).Scan(&r.ID, &r.TaskID, &r.RemindAt, &r.SentAt, &r.CreatedAt)
 	return r, err
 }
@@ -54,7 +54,11 @@ func (s *Store) CreateReminder(ctx context.Context, userID, taskID int64, remind
 func (s *Store) DeleteReminder(ctx context.Context, userID, reminderID int64) error {
 	tag, err := s.pool.Exec(ctx, `
 		DELETE FROM reminders r USING tasks t, projects p
-		WHERE r.id = $2 AND t.id = r.task_id AND p.id = t.project_id AND p.user_id = $1`, userID, reminderID)
+		WHERE r.id = $2 AND r.user_id = $1 AND t.id = r.task_id AND p.id = t.project_id
+			AND EXISTS (
+				SELECT 1 FROM project_members pm
+				WHERE pm.project_id = p.id AND pm.user_id = $1 AND (p.is_shared OR pm.role = 'owner')
+			)`, userID, reminderID)
 	if err != nil {
 		return err
 	}
@@ -84,7 +88,8 @@ func (s *Store) UpcomingReminders(ctx context.Context, userID int64, limit int) 
 		FROM reminders r
 		JOIN tasks t ON t.id = r.task_id
 		JOIN projects p ON p.id = t.project_id
-		WHERE r.sent_at IS NULL AND t.status <> 'done' AND p.user_id = $1
+		`+accessJoin+`
+		WHERE r.sent_at IS NULL AND t.status <> 'done' AND r.user_id = $1
 		ORDER BY r.remind_at, r.id
 		LIMIT $2`, userID, limit)
 	if err != nil {
@@ -109,17 +114,22 @@ type DueReminder struct {
 	Timezone    string
 	UserBlocked bool
 	ChatID      *int64
+	Allowed     bool
 }
 
 func (s *Store) ProcessDueReminders(ctx context.Context, now time.Time, limit int, handle func(DueReminder) bool) error {
 	return s.inTx(ctx, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
 			SELECT r.id, r.remind_at, t.id, t.title, t.status, to_char(t.due_date, 'YYYY-MM-DD'), p.name,
-				u.id, u.timezone, u.is_blocked, tl.chat_id
+				u.id, u.timezone, u.is_blocked, tl.chat_id,
+				EXISTS (
+					SELECT 1 FROM project_members pm
+					WHERE pm.project_id = p.id AND pm.user_id = r.user_id AND (p.is_shared OR pm.role = 'owner')
+				)
 			FROM reminders r
 			JOIN tasks t ON t.id = r.task_id
 			JOIN projects p ON p.id = t.project_id
-			JOIN users u ON u.id = p.user_id
+			JOIN users u ON u.id = r.user_id
 			LEFT JOIN telegram_links tl ON tl.user_id = u.id
 			WHERE r.sent_at IS NULL AND r.remind_at <= $1
 			ORDER BY r.remind_at, r.id
@@ -131,7 +141,7 @@ func (s *Store) ProcessDueReminders(ctx context.Context, now time.Time, limit in
 		due, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (DueReminder, error) {
 			var d DueReminder
 			err := row.Scan(&d.ReminderID, &d.RemindAt, &d.TaskID, &d.TaskTitle, &d.TaskStatus, &d.DueDate, &d.ProjectName,
-				&d.UserID, &d.Timezone, &d.UserBlocked, &d.ChatID)
+				&d.UserID, &d.Timezone, &d.UserBlocked, &d.ChatID, &d.Allowed)
 			return d, err
 		})
 		if err != nil {

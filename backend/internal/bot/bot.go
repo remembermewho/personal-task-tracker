@@ -17,6 +17,7 @@ import (
 	tele "gopkg.in/telebot.v3"
 
 	"github.com/remembermewho/personal-task-tracker/backend/internal/auth"
+	"github.com/remembermewho/personal-task-tracker/backend/internal/notify"
 	"github.com/remembermewho/personal-task-tracker/backend/internal/store"
 	"github.com/remembermewho/personal-task-tracker/backend/internal/timeutil"
 )
@@ -47,6 +48,7 @@ type Bot struct {
 	now        func() time.Time
 	dialogs    *dialogs
 	ctx        context.Context
+	collab     *notify.Notifier
 }
 
 func New(o Options) (*Bot, error) {
@@ -84,6 +86,7 @@ func build(o Options, synchronous bool) (*Bot, error) {
 		return nil, fmt.Errorf("create telegram bot: %w", err)
 	}
 	b.tb = tb
+	b.collab = notify.New(o.Store, b, o.Log)
 
 	tb.Handle("/start", b.private(b.onStart))
 	tb.Handle("/today", b.private(b.withUser(b.cmdToday)))
@@ -93,6 +96,10 @@ func build(o Options, synchronous bool) (*Bot, error) {
 	tb.Handle(tele.OnMedia, b.private(b.withUser(b.onMedia)))
 	tb.Handle(tele.OnCallback, b.private(b.onCallback))
 	return b, nil
+}
+
+func (b *Bot) Collab() *notify.Notifier {
+	return b.collab
 }
 
 func (b *Bot) Run(ctx context.Context) {
@@ -358,6 +365,9 @@ func (b *Bot) projectsView(ctx context.Context, u store.User) (string, *tele.Rep
 	rows := make([][]tele.InlineButton, 0, len(projects))
 	for _, p := range projects {
 		label := shorten(p.Name, 45)
+		if p.IsShared {
+			label = "👥 " + label
+		}
 		if p.OpenTasks > 0 {
 			label += " (" + strconv.Itoa(p.OpenTasks) + ")"
 		}
@@ -396,7 +406,11 @@ func (b *Bot) projectChoice(ctx context.Context, chatID int64, u store.User, d d
 	}
 	rows := make([][]tele.InlineButton, 0, len(projects)+1)
 	for _, p := range projects {
-		rows = append(rows, row(btn(shorten(p.Name, 50), cb(ActNewProject, p.ID))))
+		label := shorten(p.Name, 50)
+		if p.IsShared {
+			label = "👥 " + label
+		}
+		rows = append(rows, row(btn(label, cb(ActNewProject, p.ID))))
 	}
 	rows = append(rows, row(btn("Отмена", cb(ActCancel, 0))))
 	return "Задача: <b>" + esc(d.title) + "</b>\n\nВ какой проект?", inline(rows...), nil
@@ -406,6 +420,9 @@ func (b *Bot) draftSummary(ctx context.Context, u store.User, d dialog) string {
 	text := "Задача: <b>" + esc(d.title) + "</b>"
 	if p, err := b.store.GetProject(ctx, u.ID, d.projectID); err == nil {
 		text += "\n📁 " + esc(p.Name)
+		if p.IsShared && d.step != stepAssignee {
+			text += "\n👤 " + esc(assigneeLabel(d))
+		}
 	}
 	if d.step == stepRemind {
 		_, today := b.userToday(u)
@@ -514,17 +531,82 @@ func (b *Bot) dispatch(ctx context.Context, c tele.Context, u store.User, data C
 		return b.handleReminder(ctx, c, u, data)
 	case ActDigestToggle, ActDigestTime:
 		return b.handleSettings(ctx, c, u, data)
+	case ActAssignedStart:
+		return b.handleAssigned(ctx, c, u, data)
+	case ActNewAssignee:
+		return b.handleNewTask(ctx, c, u, data)
 	}
 	return "", nil
 }
 
+func (b *Bot) updateTask(ctx context.Context, u store.User, taskID int64, update store.TaskUpdate) (store.Task, error) {
+	change, err := b.store.UpdateTaskChange(ctx, u.ID, taskID, update, b.now())
+	if err != nil {
+		return store.Task{}, err
+	}
+	b.collab.TaskChanged(ctx, u, change)
+	return change.After, nil
+}
+
 func (b *Bot) setDue(ctx context.Context, u store.User, taskID int64, due *string) (store.Task, error) {
-	return b.store.UpdateTask(ctx, u.ID, taskID, store.TaskUpdate{DueDate: store.Optional[string]{Set: true, Value: due}}, b.now())
+	return b.updateTask(ctx, u, taskID, store.TaskUpdate{DueDate: store.Optional[string]{Set: true, Value: due}})
 }
 
 func (b *Bot) markDone(ctx context.Context, u store.User, taskID int64) (store.Task, error) {
 	done := store.StatusDone
-	return b.store.UpdateTask(ctx, u.ID, taskID, store.TaskUpdate{Status: &done}, b.now())
+	return b.updateTask(ctx, u, taskID, store.TaskUpdate{Status: &done})
+}
+
+func (b *Bot) handleAssigned(ctx context.Context, c tele.Context, u store.User, data Callback) (string, error) {
+	task, err := b.store.GetTask(ctx, u.ID, data.ID)
+	if err != nil {
+		return "", err
+	}
+	title := esc(task.Title)
+	link := fmt.Sprintf("/tasks/%d", task.ID)
+	if task.Status == store.StatusDone {
+		text, markup := b.withLink("✅ <b>"+title+"</b> — уже выполнена", "Открыть", link, nil)
+		return "Задача уже выполнена", b.edit(c, text, markup)
+	}
+	if task.Status != store.StatusInProgress {
+		status := store.StatusInProgress
+		if _, err := b.updateTask(ctx, u, task.ID, store.TaskUpdate{Status: &status}); err != nil {
+			return "", err
+		}
+	}
+	text, markup := b.withLink("▶ <b>"+title+"</b> — в работе\n📁 "+esc(task.ProjectName), "Открыть", link, nil)
+	return "▶ В работе", b.edit(c, text, markup)
+}
+
+func assigneeLabel(d dialog) string {
+	if d.assigneeID == nil {
+		return "Без исполнителя"
+	}
+	return d.assigneeName
+}
+
+func (b *Bot) assigneeChoice(ctx context.Context, u store.User, d dialog) (string, *tele.ReplyMarkup, error) {
+	members, err := b.store.ListMembers(ctx, u.ID, d.projectID)
+	if err != nil {
+		return "", nil, err
+	}
+	rows := [][]tele.InlineButton{row(btn("Я", cb(ActNewAssignee, u.ID)), btn("Без исполнителя", cb(ActNewAssignee, 0)))}
+	others := make([]tele.InlineButton, 0, len(members))
+	for _, m := range members {
+		if m.UserID != u.ID {
+			others = append(others, btn(shorten(memberName(m), 30), cb(ActNewAssignee, m.UserID)))
+		}
+	}
+	rows = append(rows, chunk(others, 2)...)
+	rows = append(rows, row(btn("Отмена", cb(ActCancel, 0))))
+	return b.draftSummary(ctx, u, d) + "\n\nКто исполнитель?", inline(rows...), nil
+}
+
+func memberName(m store.Member) string {
+	if m.Name != "" {
+		return m.Name
+	}
+	return "Участник"
 }
 
 func calendarMonth(arg, today string) time.Time {
@@ -721,10 +803,51 @@ func (b *Bot) handleNewTask(ctx context.Context, c tele.Context, u store.User, d
 		if d.step != stepProject {
 			return "", errStaleDialog
 		}
-		if _, err := b.store.GetProject(ctx, u.ID, data.ID); err != nil {
+		project, err := b.store.GetProject(ctx, u.ID, data.ID)
+		if err != nil {
 			return "", err
 		}
 		d.projectID = data.ID
+		d.assigneeID = nil
+		d.assigneeName = ""
+		if project.IsShared {
+			d.step = stepAssignee
+			b.dialogs.set(chatID, d)
+			text, markup, err := b.assigneeChoice(ctx, u, d)
+			if err != nil {
+				return "", err
+			}
+			return "", b.edit(c, text, markup)
+		}
+		d.step = stepDue
+		b.dialogs.set(chatID, d)
+		return "", b.edit(c, b.draftSummary(ctx, u, d)+"\n\nКакой срок?", dueChoice(today))
+
+	case ActNewAssignee:
+		if d.step != stepAssignee {
+			return "", errStaleDialog
+		}
+		if data.ID != 0 {
+			members, err := b.store.ListMembers(ctx, u.ID, d.projectID)
+			if err != nil {
+				return "", err
+			}
+			found := false
+			for _, m := range members {
+				if m.UserID == data.ID {
+					id := m.UserID
+					d.assigneeID = &id
+					d.assigneeName = memberName(m)
+					if id == u.ID {
+						d.assigneeName = "Я"
+					}
+					found = true
+				}
+			}
+			if !found {
+				return "", store.ErrNotFound
+			}
+		}
 		d.step = stepDue
 		b.dialogs.set(chatID, d)
 		return "", b.edit(c, b.draftSummary(ctx, u, d)+"\n\nКакой срок?", dueChoice(today))
@@ -781,14 +904,18 @@ func (b *Bot) handleNewTask(ctx context.Context, c tele.Context, u store.User, d
 func (b *Bot) finishNewTask(ctx context.Context, c tele.Context, u store.User, d dialog, remindArg string, loc *time.Location, today string) (string, error) {
 	chatID := c.Chat().ID
 	now := b.now()
-	task, err := b.store.CreateTask(ctx, u.ID, d.projectID, store.TaskInput{Title: d.title, DueDate: d.due}, now)
+	task, err := b.store.CreateTask(ctx, u.ID, d.projectID, store.TaskInput{Title: d.title, DueDate: d.due, AssigneeID: d.assigneeID}, now)
 	if err != nil {
 		return "", err
 	}
+	b.collab.TaskCreated(ctx, u, task)
 	b.dialogs.clear(chatID)
 	b.dialogs.rememberProject(chatID, d.projectID)
 
 	text := "✅ Задача создана: <b>" + esc(task.Title) + "</b>\n📁 " + esc(task.ProjectName)
+	if task.ProjectShared {
+		text += "\n👤 " + esc(assigneeLabel(d))
+	}
 	if task.DueDate != nil {
 		text += "\n📅 " + humanDate(*task.DueDate, today)
 	} else {

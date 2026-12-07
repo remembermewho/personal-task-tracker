@@ -8,6 +8,7 @@ import (
 
 	tele "gopkg.in/telebot.v3"
 
+	"github.com/remembermewho/personal-task-tracker/backend/internal/notify"
 	"github.com/remembermewho/personal-task-tracker/backend/internal/scheduler"
 	"github.com/remembermewho/personal-task-tracker/backend/internal/timeutil"
 )
@@ -76,5 +77,30 @@ func (b *Bot) SendPasswordReset(_ context.Context, chatID int64, resetURL string
 	} else {
 		text += "\n\n" + esc(resetURL)
 	}
+	return b.sendTo(chatID, text, markup)
+}
+
+func (b *Bot) SendAssigned(_ context.Context, chatID int64, m notify.Assigned) error {
+	text := "📌 Вам назначили задачу «" + esc(m.TaskTitle) + "» в проекте «" + esc(m.ProjectName) + "»"
+	rows := [][]tele.InlineButton{row(btn("▶ В работу", cb(ActAssignedStart, m.TaskID)))}
+	text, markup := b.withLink(text, "Открыть", fmt.Sprintf("/tasks/%d", m.TaskID), rows)
+	return b.sendTo(chatID, text, markup)
+}
+
+func (b *Bot) SendDone(_ context.Context, chatID int64, m notify.Done) error {
+	text := "✅ " + esc(m.ActorName) + " выполнил задачу «" + esc(m.TaskTitle) + "»\n📁 " + esc(m.ProjectName)
+	text, markup := b.withLink(text, "Открыть", fmt.Sprintf("/tasks/%d", m.TaskID), nil)
+	return b.sendTo(chatID, text, markup)
+}
+
+func (b *Bot) SendAddedToProject(_ context.Context, chatID int64, m notify.ProjectEvent) error {
+	text := "👥 " + esc(m.ActorName) + " добавил вас в проект «" + esc(m.ProjectName) + "»"
+	text, markup := b.withLink(text, "Открыть", fmt.Sprintf("/projects/%d", m.ProjectID), nil)
+	return b.sendTo(chatID, text, markup)
+}
+
+func (b *Bot) SendJoined(_ context.Context, chatID int64, m notify.ProjectEvent) error {
+	text := "👥 " + esc(m.ActorName) + " вступил в проект «" + esc(m.ProjectName) + "»"
+	text, markup := b.withLink(text, "Открыть", fmt.Sprintf("/projects/%d", m.ProjectID), nil)
 	return b.sendTo(chatID, text, markup)
 }

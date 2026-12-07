@@ -17,6 +17,7 @@ import { ProjectPage } from './pages/ProjectPage'
 import { TaskModal } from './pages/TaskModal'
 import { ProfilePage } from './pages/ProfilePage'
 import { AdminPage } from './pages/AdminPage'
+import { InvitePage } from './pages/InvitePage'
 import { NotFoundPage } from './pages/NotFoundPage'
 
 function shouldRetry(failureCount: number, error: unknown) {
@@ -107,6 +108,7 @@ function AppRoutes() {
           <Route path="/tasks/:id" element={<TodayPage />} />
           <Route path="/projects/:id" element={<ProjectPage />} />
           <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/invite/:token" element={<InvitePage />} />
           <Route
             path="/admin"
             element={

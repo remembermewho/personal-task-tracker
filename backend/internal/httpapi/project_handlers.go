@@ -28,8 +28,9 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Name  string `json:"name"`
-		Color string `json:"color"`
+		Name     string `json:"name"`
+		Color    string `json:"color"`
+		IsShared bool   `json:"is_shared"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -47,7 +48,7 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, "Цвет должен быть в формате #RRGGBB")
 		return
 	}
-	project, err := s.store.CreateProject(r.Context(), identity(r).User.ID, name, strings.ToLower(color))
+	project, err := s.store.CreateProjectShared(r.Context(), identity(r).User.ID, name, strings.ToLower(color), req.IsShared)
 	if err != nil {
 		s.storeError(w, r, err)
 		return
@@ -66,6 +67,7 @@ func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {
 		Color    *string `json:"color"`
 		Archived *bool   `json:"archived"`
 		Position *int    `json:"position"`
+		IsShared *bool   `json:"is_shared"`
 	}
 	if !decodeJSON(w, r, &req) {
 		return
@@ -89,6 +91,7 @@ func (s *Server) updateProject(w http.ResponseWriter, r *http.Request) {
 		Color:    req.Color,
 		Archived: req.Archived,
 		Position: req.Position,
+		IsShared: req.IsShared,
 	})
 	if err != nil {
 		s.storeError(w, r, err)

@@ -16,7 +16,7 @@ function longDate(ymd: string) {
 
 export function TodayPage() {
   const me = useCurrentUser()
-  const { data, isPending, isError, refetch } = useToday()
+  const { data, isPending, isError, refetch } = useToday(true)
 
   return (
     <Page>

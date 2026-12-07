@@ -15,6 +15,17 @@ var (
 	ErrLoginTaken          = errors.New("login already taken")
 	ErrChatLinkedElsewhere = errors.New("telegram chat is linked to another user")
 	ErrInboxProtected      = errors.New("inbox project is protected")
+	ErrInboxPersonal       = errors.New("inbox project cannot be shared")
+	ErrForbidden           = errors.New("only the project owner can do this")
+	ErrNotShared           = errors.New("project is not shared")
+	ErrHasMembers          = errors.New("project still has members")
+	ErrUserNotFound        = errors.New("user not found")
+	ErrSelf                = errors.New("cannot add yourself")
+	ErrAlreadyMember       = errors.New("user is already a member")
+	ErrMembersLimit        = errors.New("too many members")
+	ErrOwnerCannotLeave    = errors.New("owner cannot leave the project")
+	ErrInviteInvalid       = errors.New("invite is invalid")
+	ErrAssigneeNotMember   = errors.New("assignee is not a project member")
 )
 
 type Store struct {

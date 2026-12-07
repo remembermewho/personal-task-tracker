@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/remembermewho/personal-task-tracker/backend/internal/auth"
+	"github.com/remembermewho/personal-task-tracker/backend/internal/notify"
 	"github.com/remembermewho/personal-task-tracker/backend/internal/store"
 )
 
@@ -21,6 +22,7 @@ type Options struct {
 	Sessions        *auth.Sessions
 	Hasher          auth.Hasher
 	Notifier        Notifier
+	Collab          *notify.Notifier
 	AppURL          string
 	BotUsername     string
 	DefaultTimezone string
@@ -33,12 +35,14 @@ type Server struct {
 	sessions        *auth.Sessions
 	hasher          auth.Hasher
 	notifier        Notifier
+	collab          *notify.Notifier
 	appURL          string
 	botUsername     string
 	defaultTimezone string
 	log             *slog.Logger
 	now             func() time.Time
 	ipLimiter       *auth.IPLimiter
+	memberLimiter   *auth.IPLimiter
 	background      chan struct{}
 }
 
@@ -53,12 +57,14 @@ func New(o Options) *Server {
 		sessions:        o.Sessions,
 		hasher:          o.Hasher,
 		notifier:        o.Notifier,
+		collab:          o.Collab,
 		appURL:          o.AppURL,
 		botUsername:     o.BotUsername,
 		defaultTimezone: o.DefaultTimezone,
 		log:             o.Log,
 		now:             now,
 		ipLimiter:       auth.NewIPLimiter(20, time.Minute),
+		memberLimiter:   auth.NewIPLimiter(20, time.Minute),
 		background:      make(chan struct{}, 8),
 	}
 }
@@ -95,6 +101,15 @@ func (s *Server) Handler() http.Handler {
 				r.Delete("/projects/{id}", s.deleteProject)
 				r.Get("/projects/{id}/tasks", s.listProjectTasks)
 				r.Post("/projects/{id}/tasks", s.createTask)
+				r.Get("/projects/{id}/members", s.listMembers)
+				r.Post("/projects/{id}/members", s.addMember)
+				r.Delete("/projects/{id}/members/{userID}", s.removeMember)
+				r.Post("/projects/{id}/leave", s.leaveProject)
+				r.Get("/projects/{id}/invite", s.getInvite)
+				r.Post("/projects/{id}/invite", s.createInvite)
+				r.Delete("/projects/{id}/invite", s.revokeInvite)
+				r.Get("/invites/{token}", s.inviteInfo)
+				r.Post("/invites/{token}/accept", s.acceptInvite)
 
 				r.Get("/tasks/today", s.today)
 				r.Get("/tasks/{id}", s.getTask)

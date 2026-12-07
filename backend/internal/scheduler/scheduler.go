@@ -102,7 +102,7 @@ func (s *Scheduler) SendDueReminders(ctx context.Context) error {
 	now := s.now().UTC()
 	networkDown := false
 	return s.store.ProcessDueReminders(ctx, now, 100, func(d store.DueReminder) bool {
-		if d.TaskStatus == store.StatusDone || d.ChatID == nil || d.UserBlocked {
+		if d.TaskStatus == store.StatusDone || d.ChatID == nil || d.UserBlocked || !d.Allowed {
 			return true
 		}
 		if networkDown {

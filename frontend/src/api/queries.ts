@@ -1,6 +1,8 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { api, ApiError } from './client'
-import type { AdminUser, Me, Project, Reminder, Task, TaskStatus, TodayData } from './types'
+import type { ActiveInvite, AdminUser, Me, Member, Project, Reminder, Task, TaskStatus, TodayData } from './types'
+
+export const LIVE_INTERVAL = 30_000
 
 export const keys = {
   me: ['me'] as const,
@@ -10,6 +12,9 @@ export const keys = {
   today: ['today'] as const,
   reminders: (taskId: number) => ['reminders', taskId] as const,
   adminUsers: ['admin-users'] as const,
+  members: (projectId: number) => ['members', projectId] as const,
+  invite: (projectId: number) => ['invite', projectId] as const,
+  inviteURL: (projectId: number) => ['invite-url', projectId] as const,
 }
 
 export function useMe() {
@@ -42,10 +47,28 @@ export function useProjects() {
   return useQuery({ queryKey: keys.projects, queryFn: () => api<Project[]>('/projects') })
 }
 
-export function useProjectTasks(projectId: number) {
+export function useProjectTasks(projectId: number, live = false) {
   return useQuery({
     queryKey: keys.projectTasks(projectId),
     queryFn: () => api<Task[]>(`/projects/${projectId}/tasks`),
+    refetchInterval: live ? LIVE_INTERVAL : false,
+    meta: { silent: true },
+  })
+}
+
+export function useMembers(projectId: number | undefined, enabled = true) {
+  return useQuery({
+    queryKey: keys.members(projectId ?? 0),
+    queryFn: () => api<Member[]>(`/projects/${projectId}/members`),
+    enabled: enabled && projectId !== undefined,
+  })
+}
+
+export function useInvite(projectId: number, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.invite(projectId),
+    queryFn: () => api<ActiveInvite>(`/projects/${projectId}/invite`),
+    enabled,
   })
 }
 
@@ -53,8 +76,8 @@ export function useTask(id: number) {
   return useQuery({ queryKey: keys.task(id), queryFn: () => api<Task>(`/tasks/${id}`), retry: false, meta: { silent: true } })
 }
 
-export function useToday() {
-  return useQuery({ queryKey: keys.today, queryFn: () => api<TodayData>('/tasks/today'), refetchInterval: 60_000 })
+export function useToday(live = false) {
+  return useQuery({ queryKey: keys.today, queryFn: () => api<TodayData>('/tasks/today'), refetchInterval: live ? LIVE_INTERVAL : 60_000 })
 }
 
 export function useReminders(taskId: number) {
@@ -65,7 +88,7 @@ export function useAdminUsers() {
   return useQuery({ queryKey: keys.adminUsers, queryFn: () => api<AdminUser[]>('/admin/users') })
 }
 
-const taskRelatedRoots = ['tasks', 'task', 'today', 'projects', 'reminders']
+const taskRelatedRoots = ['tasks', 'task', 'today', 'projects', 'reminders', 'members']
 
 export function invalidateTaskData(queryClient: QueryClient) {
   return queryClient.invalidateQueries({

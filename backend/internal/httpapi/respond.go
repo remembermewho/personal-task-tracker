@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -75,6 +76,28 @@ func (s *Server) storeError(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, "inbox_protected", "Проект «Входящие» нельзя удалить или архивировать")
 	case errors.Is(err, store.ErrLoginTaken):
 		writeError(w, http.StatusConflict, "login_taken", "Такой логин уже занят")
+	case errors.Is(err, store.ErrForbidden):
+		writeError(w, http.StatusForbidden, "forbidden", "Это может сделать только владелец проекта")
+	case errors.Is(err, store.ErrInboxPersonal):
+		writeError(w, http.StatusBadRequest, "inbox_personal", "«Входящие» не могут быть общим проектом")
+	case errors.Is(err, store.ErrNotShared):
+		writeError(w, http.StatusBadRequest, "not_shared", "Это доступно только в общем проекте")
+	case errors.Is(err, store.ErrHasMembers):
+		writeError(w, http.StatusBadRequest, "has_members", "Сначала удалите участников")
+	case errors.Is(err, store.ErrUserNotFound):
+		writeError(w, http.StatusBadRequest, "user_not_found", "Пользователь с таким логином не найден")
+	case errors.Is(err, store.ErrAlreadyMember):
+		writeError(w, http.StatusBadRequest, "already_member", "Он уже в проекте")
+	case errors.Is(err, store.ErrSelf):
+		writeError(w, http.StatusBadRequest, "self", "Это вы")
+	case errors.Is(err, store.ErrMembersLimit):
+		writeError(w, http.StatusBadRequest, "members_limit", fmt.Sprintf("В проекте уже %d участников", store.MaxProjectMembers))
+	case errors.Is(err, store.ErrOwnerCannotLeave):
+		writeError(w, http.StatusBadRequest, "owner_cannot_leave", "Владелец не может покинуть свой проект")
+	case errors.Is(err, store.ErrInviteInvalid):
+		writeError(w, http.StatusNotFound, "invite_invalid", "Ссылка недействительна, попросите новую у владельца проекта")
+	case errors.Is(err, store.ErrAssigneeNotMember):
+		writeError(w, http.StatusBadRequest, "assignee_not_member", "Исполнителем можно назначить только участника проекта")
 	default:
 		s.log.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "Внутренняя ошибка сервера")

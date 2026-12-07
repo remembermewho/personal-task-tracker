@@ -2,9 +2,10 @@ import { useState, type ReactNode } from 'react'
 import { NavLink, useMatch, useNavigate } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
-import { keys, useMe, useProjects, useToday } from '../api/queries'
+import { invalidateTaskData, keys, useMe, useProjects, useToday } from '../api/queries'
 import type { Project } from '../api/types'
 import { confirmAction } from '../lib/confirm'
+import { pluralize } from '../lib/dates'
 import { toast } from '../lib/toast'
 import { IconButton } from './Button'
 import {
@@ -21,11 +22,12 @@ import {
   UserIcon,
   UsersIcon,
 } from './icons'
+import { MembersDialog } from './MembersDialog'
 import { Menu } from './Menu'
-import { ProjectDialog } from './ProjectDialog'
+import { ProjectDialog, type ProjectValues } from './ProjectDialog'
 import { Kbd } from './ui'
 
-type Dialog = { kind: 'create' } | { kind: 'edit'; project: Project }
+type Dialog = { kind: 'create' } | { kind: 'edit'; project: Project } | { kind: 'members'; projectId: number }
 
 const itemBase = 'flex h-nav w-full items-center gap-2 rounded-md px-2 text-left text-body font-medium transition-colors'
 const itemIdle = 'text-fg-muted hover:bg-sidebar-hover'
@@ -47,23 +49,25 @@ export function Sidebar({ onNewTask, onNavigate }: { onNewTask: () => void; onNa
   const refreshProjects = () => queryClient.invalidateQueries({ queryKey: keys.projects })
 
   const createProject = useMutation({
-    mutationFn: (body: { name: string; color: string }) => api<Project>('/projects', { method: 'POST', body }),
+    mutationFn: (body: ProjectValues) => api<Project>('/projects', { method: 'POST', body }),
     onSuccess: async (project) => {
       await refreshProjects()
-      setDialog(null)
+      setDialog(project.is_shared ? { kind: 'members', projectId: project.id } : null)
       navigate(`/projects/${project.id}`)
-      onNavigate?.()
+      if (!project.is_shared) onNavigate?.()
     },
   })
 
   const updateProject = useMutation({
-    mutationFn: ({ id, ...body }: { id: number; name?: string; color?: string; archived?: boolean }) =>
+    mutationFn: ({ id, ...body }: { id: number } & Partial<ProjectValues> & { archived?: boolean }) =>
       api<Project>(`/projects/${id}`, { method: 'PATCH', body }),
-    onSuccess: () => {
+    onSuccess: (project) => {
       refreshProjects()
       queryClient.invalidateQueries({ queryKey: ['tasks'] })
+      queryClient.invalidateQueries({ queryKey: ['task'] })
       queryClient.invalidateQueries({ queryKey: keys.today })
-      setDialog(null)
+      const becameShared = dialog?.kind === 'edit' && !dialog.project.is_shared && project.is_shared
+      setDialog(becameShared ? { kind: 'members', projectId: project.id } : null)
     },
   })
 
@@ -77,18 +81,43 @@ export function Sidebar({ onNewTask, onNavigate }: { onNewTask: () => void; onNa
     },
   })
 
+  const leaveProject = useMutation({
+    mutationFn: (id: number) => api<void>(`/projects/${id}/leave`, { method: 'POST' }),
+    onSuccess: (_data, id) => {
+      setDialog(null)
+      invalidateTaskData(queryClient)
+      if (projectMatch?.params.id === String(id)) navigate('/')
+      toast.success('Вы покинули проект')
+    },
+  })
+
   const askDeleteProject = async (project: Project) => {
     const ok = await confirmAction({
       title: `Удалить проект «${project.name}»?`,
-      message: 'Все задачи проекта и их напоминания будут удалены. Это действие нельзя отменить.',
+      message:
+        project.is_shared && project.member_count > 1
+          ? `Проект и все задачи удалятся у всех ${project.member_count} ${pluralize(project.member_count, 'участника', 'участников', 'участников')}. Это действие нельзя отменить.`
+          : 'Все задачи проекта и их напоминания будут удалены. Это действие нельзя отменить.',
       confirmText: 'Удалить',
       danger: true,
     })
     if (ok) deleteProject.mutate(project.id)
   }
 
+  const askLeaveProject = async (project: Project) => {
+    const ok = await confirmAction({
+      title: `Покинуть проект «${project.name}»?`,
+      message: 'Проект пропадёт из вашего списка, ваши напоминания по нему удалятся. Вернуться можно, только если владелец позовёт снова.',
+      confirmText: 'Покинуть',
+      danger: true,
+    })
+    if (ok) leaveProject.mutate(project.id)
+  }
+
   const inbox = projects?.find((p) => p.is_inbox)
-  const active = projects?.filter((p) => !p.is_inbox && !p.archived) ?? []
+  const active = projects?.filter((p) => !p.is_inbox && !p.archived && !p.is_shared) ?? []
+  const shared = projects?.filter((p) => !p.archived && p.is_shared) ?? []
+  const membersProject = dialog?.kind === 'members' ? projects?.find((p) => p.id === dialog.projectId) : undefined
   const archived = projects?.filter((p) => p.archived) ?? []
   const todayCount = today ? today.overdue.length + today.today.filter((t) => t.status !== 'done').length : 0
 
@@ -98,8 +127,10 @@ export function Sidebar({ onNewTask, onNavigate }: { onNewTask: () => void; onNa
       project={project}
       onNavigate={onNavigate}
       onEdit={() => setDialog({ kind: 'edit', project })}
+      onMembers={() => setDialog({ kind: 'members', projectId: project.id })}
       onArchive={() => updateProject.mutate({ id: project.id, archived: !project.archived })}
       onDelete={() => askDeleteProject(project)}
+      onLeave={() => askLeaveProject(project)}
     />
   )
 
@@ -144,7 +175,7 @@ export function Sidebar({ onNewTask, onNavigate }: { onNewTask: () => void; onNa
             </div>
             <ul>
               {active.map(projectItem)}
-              {active.length === 0 && (
+              {active.length === 0 && shared.length === 0 && (
                 <li>
                   <button type="button" className={`${itemBase} ${itemIdle}`} onClick={() => setDialog({ kind: 'create' })}>
                     Создать первый проект
@@ -152,6 +183,12 @@ export function Sidebar({ onNewTask, onNavigate }: { onNewTask: () => void; onNa
                 </li>
               )}
             </ul>
+            {shared.length > 0 && (
+              <>
+                <h2 className="mt-4 flex h-7 items-center pl-2 text-group font-medium text-fg-muted">Общие</h2>
+                <ul>{shared.map(projectItem)}</ul>
+              </>
+            )}
             {archived.length > 0 && (
               <>
                 <button
@@ -187,14 +224,20 @@ export function Sidebar({ onNewTask, onNavigate }: { onNewTask: () => void; onNa
       )}
       {dialog?.kind === 'edit' && (
         <ProjectDialog
-          title="Проект"
+          title="Название и цвет"
           initialName={dialog.project.name}
           initialColor={dialog.project.color}
+          initialShared={dialog.project.is_shared}
+          sharedLocked={dialog.project.is_shared && dialog.project.member_count > 1}
+          showShared={!dialog.project.is_inbox}
           submitText="Сохранить"
           pending={updateProject.isPending}
           onClose={() => setDialog(null)}
           onSubmit={(values) => updateProject.mutate({ id: dialog.project.id, ...values })}
         />
+      )}
+      {membersProject && (
+        <MembersDialog project={membersProject} onClose={() => setDialog(null)} onLeave={() => askLeaveProject(membersProject)} />
       )}
     </div>
   )
@@ -230,35 +273,50 @@ function ProjectItem({
   project,
   onNavigate,
   onEdit,
+  onMembers,
   onArchive,
   onDelete,
+  onLeave,
 }: {
   project: Project
   onNavigate?: () => void
   onEdit: () => void
+  onMembers: () => void
   onArchive: () => void
   onDelete: () => void
+  onLeave: () => void
 }) {
+  const members = { label: 'Участники', icon: <UsersIcon size={14} />, onSelect: onMembers }
+  const items =
+    project.role !== 'owner'
+      ? [members, { label: 'Покинуть проект', icon: <LogoutIcon size={14} />, danger: true, onSelect: onLeave }]
+      : [
+          { label: 'Название и цвет', icon: <PencilIcon size={14} />, onSelect: onEdit },
+          ...(project.is_shared ? [members] : []),
+          { label: project.archived ? 'Вернуть из архива' : 'В архив', icon: <ArchiveIcon size={14} />, onSelect: onArchive },
+          { label: 'Удалить', icon: <TrashIcon size={14} />, danger: true, onSelect: onDelete },
+        ]
+
   return (
     <li className="group relative">
       <NavLink to={`/projects/${project.id}`} className={(state) => `${navClass(state)} pr-9 md:pointer-fine:pr-2`} onClick={onNavigate}>
         <span className="flex w-4 shrink-0 justify-center">
           <ProjectMark color={project.color} />
         </span>
-        <span className="min-w-0 flex-1 truncate">{project.name}</span>
+        <span className="flex min-w-0 flex-1 items-center gap-1.5">
+          <span className="min-w-0 truncate">{project.name}</span>
+          {project.is_shared && (
+            <span title="Общий проект" className="shrink-0 text-fg-subtle">
+              <UsersIcon size={12} />
+            </span>
+          )}
+        </span>
         <span className="md:pointer-fine:group-hover:opacity-0 md:pointer-fine:group-has-[[aria-haspopup]:focus-visible]:opacity-0 md:pointer-fine:group-has-[[aria-expanded=true]]:opacity-0">
           <Count value={project.open_tasks} />
         </span>
       </NavLink>
       <div className="absolute right-0 top-1/2 -translate-y-1/2 md:pointer-fine:opacity-0 md:pointer-fine:group-hover:opacity-100 md:pointer-fine:has-[:focus-visible]:opacity-100 md:pointer-fine:has-[[aria-expanded=true]]:opacity-100">
-        <Menu
-          label={`Действия с проектом «${project.name}»`}
-          items={[
-            { label: 'Название и цвет', icon: <PencilIcon size={14} />, onSelect: onEdit },
-            { label: project.archived ? 'Вернуть из архива' : 'В архив', icon: <ArchiveIcon size={14} />, onSelect: onArchive },
-            { label: 'Удалить', icon: <TrashIcon size={14} />, danger: true, onSelect: onDelete },
-          ]}
-        />
+        <Menu label={`Действия с проектом «${project.name}»`} items={items} />
       </div>
     </li>
   )

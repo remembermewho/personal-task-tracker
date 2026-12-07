@@ -169,6 +169,7 @@ function TelegramSection({ me }: { me: Me }) {
             Отключить
           </Button>
         </div>
+        <NotifyToggles me={me} />
       </SettingsSection>
     )
   }
@@ -177,6 +178,7 @@ function TelegramSection({ me }: { me: Me }) {
     return (
       <SettingsSection title="Telegram" description={description}>
         <TelegramState tone="bg-fg-subtle">Бот пока не настроен на сервере.</TelegramState>
+        <NotifyToggles me={me} />
       </SettingsSection>
     )
   }
@@ -205,7 +207,41 @@ function TelegramSection({ me }: { me: Me }) {
           Подключить Telegram
         </Button>
       </div>
+      <NotifyToggles me={me} />
     </SettingsSection>
+  )
+}
+
+function NotifyToggles({ me }: { me: Me }) {
+  const queryClient = useQueryClient()
+  const save = useMutation({
+    mutationFn: (body: Partial<Pick<Me, 'notify_assigned' | 'notify_done'>>) => api<Me>('/profile', { method: 'PATCH', body }),
+    onMutate: (body) => {
+      const previous = queryClient.getQueryData<Me>(keys.me)
+      if (previous) queryClient.setQueryData(keys.me, { ...previous, ...body })
+      return { previous }
+    },
+    onError: (_error, _body, context) => {
+      if (context?.previous) queryClient.setQueryData(keys.me, context.previous)
+    },
+    onSuccess: (updated) => queryClient.setQueryData(keys.me, updated),
+  })
+
+  const rows = [
+    { key: 'notify_assigned' as const, label: 'Сообщать, когда мне назначают задачу' },
+    { key: 'notify_done' as const, label: 'Сообщать, когда мою задачу выполнили' },
+  ]
+
+  return (
+    <div className="mt-5 space-y-3 border-t border-line pt-4">
+      <p className="text-group font-medium text-fg-muted">Общие проекты</p>
+      {rows.map((row) => (
+        <div key={row.key} className="flex items-center justify-between gap-3">
+          <span>{row.label}</span>
+          <Toggle checked={me[row.key]} onChange={(value) => save.mutate({ [row.key]: value })} label={row.label} />
+        </div>
+      ))}
+    </div>
   )
 }
 

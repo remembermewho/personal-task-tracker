@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { initials } from '../lib/initials'
 import { segmentClass, segmentedFrame } from '../lib/segmented'
 import { Button } from './Button'
 import { AlertIcon } from './icons'
@@ -146,5 +147,60 @@ export function Kbd({ children }: { children: string }) {
     <kbd aria-hidden className="hidden rounded-sm border border-border px-1 font-sans text-tiny text-fg-subtle md:inline-block">
       {children}
     </kbd>
+  )
+}
+
+export function Avatar({ name, large = false, decorative = false }: { name: string; large?: boolean; decorative?: boolean }) {
+  return (
+    <span
+      title={decorative ? undefined : name}
+      aria-label={decorative ? undefined : `Исполнитель: ${name}`}
+      aria-hidden={decorative || undefined}
+      role={decorative ? undefined : 'img'}
+      className={`relative inline-flex shrink-0 items-center justify-center rounded-full bg-surface-active font-semibold text-fg-muted ${
+        large ? 'h-7 w-7 text-group' : 'h-4.5 w-4.5 text-micro'
+      }`}
+    >
+      {initials(name)}
+    </span>
+  )
+}
+
+export function Checkbox({
+  checked,
+  onChange,
+  disabled = false,
+  children,
+}: {
+  checked: boolean
+  onChange: (value: boolean) => void
+  disabled?: boolean
+  children: ReactNode
+}) {
+  return (
+    <label className={`inline-flex items-center gap-2 text-body ${disabled ? 'cursor-not-allowed text-fg-muted' : 'cursor-pointer'}`}>
+      <span className="relative flex h-4 w-4 shrink-0">
+        <input
+          type="checkbox"
+          className="peer h-4 w-4 cursor-[inherit] appearance-none rounded-sm border border-border-hover bg-input transition-colors checked:border-accent checked:bg-accent disabled:opacity-50"
+          checked={checked}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.checked)}
+        />
+        <svg
+          aria-hidden
+          viewBox="0 0 12 12"
+          className="pointer-events-none absolute inset-0.5 hidden text-on-accent peer-checked:block"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M2.5 6.2l2.3 2.3 4.7-5" />
+        </svg>
+      </span>
+      {children}
+    </label>
   )
 }

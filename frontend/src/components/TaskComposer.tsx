@@ -1,8 +1,9 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { useCreateTask } from '../api/mutations'
-import { useCurrentUser, useProjects } from '../api/queries'
+import { useCurrentUser, useMembers, useProjects } from '../api/queries'
 import { PRIORITIES, PRIORITY_LABELS, type TaskPriority } from '../api/types'
 import { toast } from '../lib/toast'
+import { assigneeOptions, NO_ASSIGNEE } from './assignee'
 import { Button } from './Button'
 import { DueSelect } from './DueSelect'
 import { PriorityIcon, ProjectMark } from './icons'
@@ -30,22 +31,27 @@ export function TaskComposer({ projectId, dueDate = null, inDialog = false }: Ta
   const [chosenProject, setChosenProject] = useState<number | null>(null)
   const [chosenDue, setChosenDue] = useState<string | null | undefined>(undefined)
   const [priority, setPriority] = useState<TaskPriority>('medium')
+  const [assignee, setAssignee] = useState({ projectId: 0, userId: NO_ASSIGNEE })
 
   const available = (projects ?? []).filter((p) => !p.archived || p.id === projectId)
   const fallback = available.find((p) => p.id === projectId) ?? available.find((p) => p.is_inbox)
   const project = available.find((p) => p.id === chosenProject) ?? fallback
   const due = chosenDue === undefined ? dueDate : chosenDue
+  const shared = project?.is_shared ?? false
+  const { data: members } = useMembers(project?.id, shared)
+  const assigneeId = shared && assignee.projectId === project?.id ? assignee.userId : NO_ASSIGNEE
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
     const trimmed = title.trim()
     if (!trimmed || !project || createTask.isPending) return
     createTask.mutate(
-      { projectId: project.id, title: trimmed, due_date: due, priority },
+      { projectId: project.id, title: trimmed, due_date: due, priority, ...(shared ? { assignee_id: assigneeId || null } : {}) },
       {
         onSuccess: () => {
           setTitle('')
           setPriority('medium')
+          setAssignee({ projectId: 0, userId: NO_ASSIGNEE })
           inputRef.current?.focus()
           if (inDialog || project.id !== fallback?.id || due !== dueDate) {
             toast.success(`Добавлено в «${project.name}»`)
@@ -81,6 +87,15 @@ export function TaskComposer({ projectId, dueDate = null, inDialog = false }: Ta
         />
         <DueSelect value={due} onChange={setChosenDue} timezone={me.timezone} />
         <Select variant="chip" label="Приоритет" value={priority} options={priorityOptions} onChange={setPriority} />
+        {shared && project && (
+          <Select
+            variant="chip"
+            label="Исполнитель"
+            value={assigneeId}
+            options={assigneeOptions(members, me.id)}
+            onChange={(userId) => setAssignee({ projectId: project.id, userId })}
+          />
+        )}
         <Button type="submit" variant="primary" size="sm" className="ml-auto" disabled={!title.trim() || !project} loading={createTask.isPending}>
           Добавить
         </Button>

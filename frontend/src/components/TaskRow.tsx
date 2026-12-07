@@ -3,6 +3,7 @@ import type { Task } from '../api/types'
 import { formatRelativeDate, isOverdue } from '../lib/dates'
 import { useOpenTask } from '../lib/navigation'
 import { PriorityIcon, ProjectMark, StatusIcon } from './icons'
+import { Avatar } from './ui'
 
 function StatusButton({ task }: { task: Task }) {
   const updateTask = useUpdateTask()
@@ -48,7 +49,7 @@ export function TaskList({ tasks, ...rest }: TaskListProps & { tasks: Task[] }) 
 function TaskRow({ task, timezone, showProject = false, showDue = true }: TaskListProps & { task: Task }) {
   const openTask = useOpenTask()
   const done = task.status === 'done'
-  const hasMeta = task.priority !== 'medium' || showProject || (showDue && task.due_date)
+  const hasMeta = task.priority !== 'medium' || showProject || (showDue && task.due_date) || task.assignee_name
 
   return (
     <li className="relative flex min-h-12 items-start gap-2 rounded-md px-2 py-2 transition-colors hover:bg-surface-hover md:h-row md:min-h-0 md:items-center md:py-0">
@@ -73,6 +74,7 @@ function TaskRow({ task, timezone, showProject = false, showDue = true }: TaskLi
               </span>
             )}
             {showDue && <DueLabel task={task} timezone={timezone} />}
+            {task.assignee_name && <Avatar name={task.assignee_name} />}
           </div>
         )}
       </div>

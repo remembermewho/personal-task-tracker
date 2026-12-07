@@ -13,14 +13,17 @@ const (
 	stepProject
 	stepDue
 	stepRemind
+	stepAssignee
 )
 
 type dialog struct {
-	step      step
-	title     string
-	projectID int64
-	due       *string
-	expires   time.Time
+	step         step
+	title        string
+	projectID    int64
+	assigneeID   *int64
+	assigneeName string
+	due          *string
+	expires      time.Time
 }
 
 type dialogs struct {

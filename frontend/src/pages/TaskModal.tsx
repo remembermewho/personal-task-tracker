@@ -3,11 +3,12 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../api/client'
 import { useDeleteTask, useUpdateTask } from '../api/mutations'
-import { invalidateTaskData, useCurrentUser, useProjects, useReminders, useTask } from '../api/queries'
+import { invalidateTaskData, useCurrentUser, useMembers, useProjects, useReminders, useTask } from '../api/queries'
 import { PRIORITIES, PRIORITY_LABELS, STATUSES, STATUS_LABELS, type Reminder, type Task, type TaskPatch } from '../api/types'
 import { confirmAction } from '../lib/confirm'
-import { addDays, formatDateTime, todayIn, zonedParts } from '../lib/dates'
+import { addDays, formatDate, formatDateTime, todayIn, zonedParts } from '../lib/dates'
 import { toast } from '../lib/toast'
+import { assigneeOptions, NO_ASSIGNEE } from '../components/assignee'
 import { Button, IconButton } from '../components/Button'
 import { DateField, TimeField } from '../components/DateField'
 import { BellIcon, PriorityIcon, ProjectMark, StatusIcon, TrashIcon } from '../components/icons'
@@ -66,7 +67,7 @@ export function TaskModal() {
         )
       }
       actions={
-        task && (
+        task?.can_delete && (
           <Menu
             label="Действия с задачей"
             items={[{ label: 'Удалить задачу', icon: <TrashIcon size={14} />, danger: true, onSelect: askDelete }]}
@@ -89,6 +90,7 @@ function TaskEditor({ task, deleting, onDelete }: { task: Task; deleting: boolea
   const me = useCurrentUser()
   const updateTask = useUpdateTask()
   const { data: projects } = useProjects()
+  const { data: members } = useMembers(task.project_id, task.project_shared)
   const [title, setTitle] = useState(task.title)
   const [description, setDescription] = useState(task.description)
 
@@ -182,6 +184,18 @@ function TaskEditor({ task, deleting, onDelete }: { task: Task; deleting: boolea
             />
           </div>
         </Property>
+        {task.project_shared && (
+          <Property label="Исполнитель">
+            <div className="md:max-w-72">
+              <Select
+                label="Исполнитель"
+                value={task.assignee_id ?? NO_ASSIGNEE}
+                onChange={(id) => save({ assignee_id: id === NO_ASSIGNEE ? null : id })}
+                options={assigneeOptions(members, me.id)}
+              />
+            </div>
+          </Property>
+        )}
       </div>
 
       <Section title="Описание">
@@ -201,13 +215,36 @@ function TaskEditor({ task, deleting, onDelete }: { task: Task; deleting: boolea
         <Reminders task={task} />
       </Section>
 
-      <div className="mt-5 flex items-center justify-between gap-2 border-t border-line pt-4">
+      {task.project_shared && <History task={task} timezone={me.timezone} />}
+
+      <div className="mt-5 flex min-h-control items-center justify-between gap-2 border-t border-line pt-4">
         <span className="text-group text-fg-muted">{updateTask.isPending ? 'Сохраняем…' : 'Изменения сохраняются сами'}</span>
-        <Button variant="ghost-danger" className="-mr-2" onClick={onDelete} loading={deleting}>
-          Удалить задачу
-        </Button>
+        {task.can_delete && (
+          <Button variant="ghost-danger" className="-mr-2" onClick={onDelete} loading={deleting}>
+            Удалить задачу
+          </Button>
+        )}
       </div>
     </>
+  )
+}
+
+function History({ task, timezone }: { task: Task; timezone: string }) {
+  const day = (iso: string) => formatDate(zonedParts(new Date(iso), timezone).date, timezone)
+  const lines = [
+    task.created_by_name && `Создал ${task.created_by_name}, ${day(task.created_at)}`,
+    task.status_changed_by_name && task.status_changed_at && `Статус изменил ${task.status_changed_by_name}, ${day(task.status_changed_at)}`,
+    task.edited_by_name && task.edited_at && `Изменил ${task.edited_by_name}, ${day(task.edited_at)}`,
+  ].filter(Boolean)
+  if (lines.length === 0) return null
+  return (
+    <section aria-label="История" className="mt-5 space-y-0.5 border-t border-line pt-4">
+      {lines.map((line) => (
+        <p key={line as string} className="text-group text-fg-muted">
+          {line}
+        </p>
+      ))}
+    </section>
   )
 }
 

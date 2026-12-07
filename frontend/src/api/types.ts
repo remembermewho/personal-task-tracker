@@ -19,6 +19,8 @@ export type Me = Appearance & {
   timezone: string
   digest_enabled: boolean
   digest_time: string
+  notify_assigned: boolean
+  notify_done: boolean
   last_login_at: string | null
   created_at: string
   telegram: {
@@ -37,6 +39,34 @@ export type Project = {
   position: number
   open_tasks: number
   created_at: string
+  is_shared: boolean
+  role: MemberRole
+  owner_name: string
+  member_count: number
+  done_tasks: number
+  total_tasks: number
+}
+
+export type MemberRole = 'owner' | 'member'
+
+export type Member = {
+  user_id: number
+  name: string
+  role: MemberRole
+  joined_at: string
+}
+
+export type InviteInfo = {
+  project_id: number
+  project_name: string
+  project_color: string
+  owner_name: string
+  is_member: boolean
+}
+
+export type ActiveInvite = {
+  invite: { expires_at: string } | null
+  url?: string
 }
 
 export type Task = {
@@ -53,6 +83,16 @@ export type Task = {
   position: number
   created_at: string
   updated_at: string
+  project_shared: boolean
+  assignee_id: number | null
+  assignee_name: string | null
+  created_by: number | null
+  created_by_name: string | null
+  edited_by_name: string | null
+  edited_at: string | null
+  status_changed_by_name: string | null
+  status_changed_at: string | null
+  can_delete: boolean
 }
 
 export type Reminder = {
@@ -94,6 +134,7 @@ export type TaskPatch = Partial<{
   due_date: string | null
   project_id: number
   position: number
+  assignee_id: number | null
 }>
 
 export const STATUS_LABELS: Record<TaskStatus, string> = {

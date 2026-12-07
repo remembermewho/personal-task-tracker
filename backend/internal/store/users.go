@@ -33,6 +33,8 @@ type User struct {
 	Accent             string     `json:"accent"`
 	Font               string     `json:"font"`
 	TextSize           string     `json:"text_size"`
+	NotifyAssigned     bool       `json:"notify_assigned"`
+	NotifyDone         bool       `json:"notify_done"`
 	LastDigestDate     *string    `json:"-"`
 	FailedLoginCount   int        `json:"-"`
 	LockedUntil        *time.Time `json:"-"`
@@ -46,12 +48,12 @@ func (u User) IsAdmin() bool {
 
 const userColumns = `u.id, u.login, u.password_hash, u.name, u.role, u.is_blocked, u.must_change_password,
 	u.timezone, u.digest_enabled, to_char(u.digest_time, 'HH24:MI'), to_char(u.last_digest_date, 'YYYY-MM-DD'),
-	u.theme, u.accent, u.font, u.text_size, u.failed_login_count, u.locked_until, u.last_login_at, u.created_at`
+	u.theme, u.accent, u.font, u.text_size, u.notify_assigned, u.notify_done, u.failed_login_count, u.locked_until, u.last_login_at, u.created_at`
 
 func (u *User) scanTargets() []any {
 	return []any{&u.ID, &u.Login, &u.PasswordHash, &u.Name, &u.Role, &u.IsBlocked, &u.MustChangePassword,
 		&u.Timezone, &u.DigestEnabled, &u.DigestTime, &u.LastDigestDate,
-		&u.Theme, &u.Accent, &u.Font, &u.TextSize, &u.FailedLoginCount, &u.LockedUntil, &u.LastLoginAt, &u.CreatedAt}
+		&u.Theme, &u.Accent, &u.Font, &u.TextSize, &u.NotifyAssigned, &u.NotifyDone, &u.FailedLoginCount, &u.LockedUntil, &u.LastLoginAt, &u.CreatedAt}
 }
 
 func scanUser(row pgx.Row) (User, error) {
@@ -85,8 +87,13 @@ func (s *Store) CreateUser(ctx context.Context, nu NewUser) (User, error) {
 			return fmt.Errorf("insert user: %w", err)
 		}
 		_, err = tx.Exec(ctx, `
-			INSERT INTO projects (user_id, name, color, is_inbox, position)
-			VALUES ($1, $2, $3, true, 0)`, id, InboxProjectName, InboxColor)
+			WITH inbox AS (
+				INSERT INTO projects (user_id, name, color, is_inbox, position)
+				VALUES ($1, $2, $3, true, 0)
+				RETURNING id
+			)
+			INSERT INTO project_members (project_id, user_id, role) SELECT id, $1, 'owner' FROM inbox`,
+			id, InboxProjectName, InboxColor)
 		if err != nil {
 			return fmt.Errorf("insert inbox: %w", err)
 		}
@@ -149,6 +156,9 @@ type ProfileUpdate struct {
 	Accent        *string
 	Font          *string
 	TextSize      *string
+
+	NotifyAssigned *bool
+	NotifyDone     *bool
 }
 
 func (s *Store) UpdateProfile(ctx context.Context, userID int64, p ProfileUpdate) (User, error) {
@@ -162,8 +172,11 @@ func (s *Store) UpdateProfile(ctx context.Context, userID int64, p ProfileUpdate
 			accent = COALESCE($7, accent),
 			font = COALESCE($8, font),
 			text_size = COALESCE($9, text_size),
+			notify_assigned = COALESCE($10, notify_assigned),
+			notify_done = COALESCE($11, notify_done),
 			updated_at = now()
-		WHERE id = $1`, userID, p.Name, p.Timezone, p.DigestEnabled, p.DigestTime, p.Theme, p.Accent, p.Font, p.TextSize)
+		WHERE id = $1`, userID, p.Name, p.Timezone, p.DigestEnabled, p.DigestTime, p.Theme, p.Accent, p.Font, p.TextSize,
+		p.NotifyAssigned, p.NotifyDone)
 	if err != nil {
 		return User{}, err
 	}

@@ -23,6 +23,7 @@ import { moveTask } from '../lib/board'
 import { useOpenTask } from '../lib/navigation'
 import { PriorityIcon, StatusIcon } from './icons'
 import { DueLabel } from './TaskRow'
+import { Avatar } from './ui'
 
 const collisionDetection: CollisionDetection = (args) => {
   const hits = pointerWithin(args)
@@ -168,10 +169,15 @@ function CardBody({ task, timezone, dragging = false }: { task: Task; timezone: 
       }`}
     >
       <div className={`line-clamp-3 text-body font-[450] break-words ${done ? 'text-fg-muted line-through decoration-fg-subtle' : ''}`}>{task.title}</div>
-      {(task.priority !== 'medium' || task.due_date) && (
+      {(task.priority !== 'medium' || task.due_date || task.assignee_name) && (
         <div className="mt-1.5 flex items-center gap-2 text-meta text-fg-muted">
           <PriorityIcon priority={task.priority} labelled />
           <DueLabel task={task} timezone={timezone} />
+          {task.assignee_name && (
+            <span className="ml-auto">
+              <Avatar name={task.assignee_name} />
+            </span>
+          )}
         </div>
       )}
     </div>

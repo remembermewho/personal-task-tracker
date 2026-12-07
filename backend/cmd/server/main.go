@@ -93,6 +93,7 @@ func run() error {
 	}
 	if telegram != nil {
 		apiOptions.Notifier = telegram
+		apiOptions.Collab = telegram.Collab()
 		apiOptions.BotUsername = cfg.BotUsername
 	}
 	api := httpapi.New(apiOptions)
