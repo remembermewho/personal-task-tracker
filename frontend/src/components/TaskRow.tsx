@@ -37,7 +37,7 @@ type TaskListProps = {
 
 export function TaskList({ tasks, ...rest }: TaskListProps & { tasks: Task[] }) {
   return (
-    <ul className="-mx-2">
+    <ul>
       {tasks.map((task) => (
         <TaskRow key={task.id} task={task} {...rest} />
       ))}

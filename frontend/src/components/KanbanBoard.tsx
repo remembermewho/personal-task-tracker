@@ -94,7 +94,7 @@ export function KanbanBoard({
       onDragEnd={onDragEnd}
       onDragCancel={() => setActiveId(null)}
     >
-      <div className="-mx-4 mt-4 flex min-h-96 snap-x scroll-px-4 gap-4 overflow-x-auto px-4 pb-4 md:-mx-6 md:snap-none md:px-6">
+      <div className="-mx-4 mt-5 flex min-h-96 snap-x scroll-px-4 gap-4 overflow-x-auto px-4 pb-4 md:-mx-8 md:snap-none md:px-8">
         {STATUSES.map((status) => (
           <Column key={status} status={status} tasks={byStatus(status)} timezone={timezone} />
         ))}

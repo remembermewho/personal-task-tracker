@@ -65,7 +65,7 @@ function ProjectView({ projectId }: { projectId: number }) {
   const showFilters = (tasks?.length ?? 0) > FILTERS_FROM
 
   return (
-    <Page wide={view === 'board'}>
+    <Page>
       <PageHeader
         title={
           <span className="flex items-center gap-2.5">
@@ -73,7 +73,7 @@ function ProjectView({ projectId }: { projectId: number }) {
             <span className="min-w-0 break-words">{project?.name ?? 'Проект'}</span>
           </span>
         }
-        subtitle={project?.is_inbox ? 'Задачи, для которых проект ещё не выбран' : project?.archived && 'В архиве'}
+        aside={project?.is_inbox ? 'Задачи, для которых проект ещё не выбран' : project?.archived && 'В архиве'}
         actions={
           <Segmented
             label="Вид"
@@ -87,53 +87,52 @@ function ProjectView({ projectId }: { projectId: number }) {
         }
       />
 
-      {showFilters && (
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <label className="input-frame flex h-control w-full items-center gap-2 px-2 md:h-7 md:w-56">
-            <SearchIcon size={14} className="text-fg-subtle" />
-            <input
-              ref={searchRef}
-              aria-label="Поиск по задачам"
-              className="min-w-0 flex-1 bg-transparent outline-none"
-              placeholder="Поиск по задачам"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-            <Kbd>/</Kbd>
-          </label>
-          {view === 'list' && (
-            <Select
-              variant="chip"
-              label="Фильтр по статусу"
-              value={statusFilter}
-              onChange={setStatusFilter}
-              options={[
-                { value: 'all', label: 'Все статусы' },
-                { value: 'open', label: 'Незавершённые' },
-                ...STATUSES.map((value) => ({ value, label: STATUS_LABELS[value], icon: <StatusIcon status={value} /> })),
-              ]}
-            />
-          )}
-          <Select
-            variant="chip"
-            label="Фильтр по приоритету"
-            value={priorityFilter}
-            onChange={setPriorityFilter}
-            options={[
-              { value: 'all', label: 'Любой приоритет' },
-              ...PRIORITIES.map((value) => ({
-                value,
-                label: PRIORITY_LABELS[value],
-                chipLabel: `${PRIORITY_LABELS[value]} приоритет`,
-                icon: <PriorityIcon priority={value} />,
-              })),
-            ]}
-          />
-        </div>
-      )}
-
       <div className="max-w-page">
         <TaskComposer projectId={projectId} />
+        {showFilters && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <label className="input-frame flex h-control w-full items-center gap-2 px-2 md:h-7 md:w-56">
+              <SearchIcon size={14} className="text-fg-subtle" />
+              <input
+                ref={searchRef}
+                aria-label="Поиск по задачам"
+                className="min-w-0 flex-1 bg-transparent outline-none"
+                placeholder="Поиск по задачам"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+              <Kbd>/</Kbd>
+            </label>
+            {view === 'list' && (
+              <Select
+                variant="chip"
+                label="Фильтр по статусу"
+                value={statusFilter}
+                onChange={setStatusFilter}
+                options={[
+                  { value: 'all', label: 'Все статусы' },
+                  { value: 'open', label: 'Незавершённые' },
+                  ...STATUSES.map((value) => ({ value, label: STATUS_LABELS[value], icon: <StatusIcon status={value} /> })),
+                ]}
+              />
+            )}
+            <Select
+              variant="chip"
+              label="Фильтр по приоритету"
+              value={priorityFilter}
+              onChange={setPriorityFilter}
+              options={[
+                { value: 'all', label: 'Любой приоритет' },
+                ...PRIORITIES.map((value) => ({
+                  value,
+                  label: PRIORITY_LABELS[value],
+                  chipLabel: `${PRIORITY_LABELS[value]} приоритет`,
+                  icon: <PriorityIcon priority={value} />,
+                })),
+              ]}
+            />
+          </div>
+        )}
 
         {isPending && <SkeletonRows />}
         {isError && <ErrorState message="Не удалось загрузить задачи" onRetry={() => refetch()} />}
@@ -148,7 +147,7 @@ function ProjectView({ projectId }: { projectId: number }) {
 
         {nothingFound && <EmptyState icon={<SearchIcon size={24} />} title="Ничего не найдено" hint="Попробуйте изменить фильтры." />}
 
-        {view === 'list' && <TaskGroups groups={groups} timezone={me.timezone} />}
+        {view === 'list' && <TaskGroups projectId={projectId} groups={groups} timezone={me.timezone} />}
       </div>
 
       {view === 'board' && tasks && filtered.length > 0 && (
@@ -158,9 +157,20 @@ function ProjectView({ projectId }: { projectId: number }) {
   )
 }
 
-function TaskGroups({ groups, timezone }: { groups: { status: TaskStatus; items: Task[] }[]; timezone: string }) {
+function TaskGroups({
+  projectId,
+  groups,
+  timezone,
+}: {
+  projectId: number
+  groups: { status: TaskStatus; items: Task[] }[]
+  timezone: string
+}) {
   return groups.map((group) => (
-    <Group key={group.status} title={STATUS_LABELS[group.status]} icon={<StatusIcon status={group.status} />} count={group.items.length}>
+    <Group
+      key={group.status}
+      storageKey={`group:project:${projectId}:${group.status}`}
+      title={STATUS_LABELS[group.status]} icon={<StatusIcon status={group.status} />} count={group.items.length}>
       <TaskList tasks={group.items} timezone={timezone} />
     </Group>
   ))

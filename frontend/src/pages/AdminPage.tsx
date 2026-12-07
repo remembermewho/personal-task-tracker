@@ -73,63 +73,65 @@ export function AdminPage() {
         }
       />
 
-      {isPending && <SkeletonRows />}
-      {isError && <ErrorState message="Не удалось загрузить пользователей" onRetry={() => refetch()} />}
-      {users && users.length === 0 && <EmptyState icon={<UsersIcon size={24} />} title="Пользователей нет" />}
+      <div className="max-w-page">
+        {isPending && <SkeletonRows />}
+        {isError && <ErrorState message="Не удалось загрузить пользователей" onRetry={() => refetch()} />}
+        {users && users.length === 0 && <EmptyState icon={<UsersIcon size={24} />} title="Пользователей нет" />}
 
-      {users && users.length > 0 && (
-        <div className="relative -mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
-          <table className="w-full text-left whitespace-nowrap">
-            <thead>
-              <tr className="h-8 border-b border-line text-group text-fg-muted *:px-2 *:font-medium">
-                <th>Логин</th>
-                <th>Имя</th>
-                <th>Роль</th>
-                <th>Статус</th>
-                <th>Telegram</th>
-                <th>Последний вход</th>
-                <th>Создан</th>
-                <th>
-                  <span className="sr-only">Действия</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((user) => (
-                <tr key={user.id} className="h-10 border-b border-line text-fg-muted transition-colors *:px-2 hover:bg-surface-hover">
-                  <td className="font-medium text-fg">{user.login}</td>
-                  <td className="max-w-40 truncate text-fg">{user.name}</td>
-                  <td>
-                    <Badge>{user.role === 'admin' ? 'Админ' : 'Пользователь'}</Badge>
-                  </td>
-                  <td>{user.is_blocked ? <Badge tone="danger">Заблокирован</Badge> : <Badge tone="success">Активен</Badge>}</td>
-                  <td>{user.telegram_linked ? 'Подключён' : '—'}</td>
-                  <td className="tabular-nums">{user.last_login_at ? formatDateTime(user.last_login_at, me.timezone) : 'Ни разу'}</td>
-                  <td className="tabular-nums">{formatDateTime(user.created_at, me.timezone)}</td>
-                  <td className="text-right">
-                    <Menu
-                      label={`Действия с пользователем ${user.login}`}
-                      items={[
-                        { label: 'Сбросить пароль', icon: <KeyIcon size={14} />, onSelect: () => askReset(user) },
-                        ...(user.id === me.id
-                          ? []
-                          : [
-                              {
-                                label: user.is_blocked ? 'Разблокировать' : 'Заблокировать',
-                                icon: <LockIcon size={14} />,
-                                danger: !user.is_blocked,
-                                onSelect: () => askBlock(user),
-                              },
-                            ]),
-                      ]}
-                    />
-                  </td>
+        {users && users.length > 0 && (
+          <div className="relative -mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
+            <table className="w-full text-left whitespace-nowrap">
+              <thead>
+                <tr className="h-8 border-b border-line text-group text-fg-muted *:px-2 *:font-medium">
+                  <th>Логин</th>
+                  <th>Имя</th>
+                  <th>Роль</th>
+                  <th>Статус</th>
+                  <th>Telegram</th>
+                  <th>Последний вход</th>
+                  <th>Создан</th>
+                  <th>
+                    <span className="sr-only">Действия</span>
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+              </thead>
+              <tbody>
+                {users.map((user) => (
+                  <tr key={user.id} className="h-10 border-b border-line text-fg-muted transition-colors *:px-2 hover:bg-surface-hover">
+                    <td className="font-medium text-fg">{user.login}</td>
+                    <td className="max-w-40 truncate text-fg">{user.name}</td>
+                    <td>
+                      <Badge>{user.role === 'admin' ? 'Админ' : 'Пользователь'}</Badge>
+                    </td>
+                    <td>{user.is_blocked ? <Badge tone="danger">Заблокирован</Badge> : <Badge tone="success">Активен</Badge>}</td>
+                    <td>{user.telegram_linked ? 'Подключён' : '—'}</td>
+                    <td className="tabular-nums">{user.last_login_at ? formatDateTime(user.last_login_at, me.timezone) : 'Ни разу'}</td>
+                    <td className="tabular-nums">{formatDateTime(user.created_at, me.timezone)}</td>
+                    <td className="text-right">
+                      <Menu
+                        label={`Действия с пользователем ${user.login}`}
+                        items={[
+                          { label: 'Сбросить пароль', icon: <KeyIcon size={14} />, onSelect: () => askReset(user) },
+                          ...(user.id === me.id
+                            ? []
+                            : [
+                                {
+                                  label: user.is_blocked ? 'Разблокировать' : 'Заблокировать',
+                                  icon: <LockIcon size={14} />,
+                                  danger: !user.is_blocked,
+                                  onSelect: () => askBlock(user),
+                                },
+                              ]),
+                        ]}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
 
       {creating && (
         <CreateUserModal

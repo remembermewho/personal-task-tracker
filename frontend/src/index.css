@@ -23,6 +23,8 @@
   --color-overlay: var(--color-overlay);
   --color-sidebar-hover: var(--color-sidebar-hover);
   --color-card-line: var(--color-card-line);
+  --color-group-bar: var(--color-group-bar);
+  --color-group-badge: var(--color-group-badge);
   --color-danger-text: var(--color-danger-text);
   --color-success-text: var(--color-success-text);
   --color-accent: var(--color-accent);

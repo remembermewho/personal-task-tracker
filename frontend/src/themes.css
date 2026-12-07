@@ -91,6 +91,8 @@
   --shadow-focus: 0 0 0 7px color-mix(in oklab, var(--color-fg) 30%, transparent);
   --color-sidebar-hover: var(--color-surface-hover);
   --color-card-line: var(--color-line);
+  --color-group-bar: var(--color-surface);
+  --color-group-badge: var(--color-surface-hover);
   --color-danger-text: var(--color-danger);
   --color-success-text: var(--color-success);
   --accent-shift: white 12%;
@@ -102,6 +104,8 @@
   --shadow-drag: 0 8px 24px rgb(0 0 0 / 0.15);
   --color-sidebar-hover: color-mix(in oklab, var(--color-surface-active) 65%, var(--color-sidebar));
   --color-card-line: var(--color-border);
+  --color-group-bar: var(--color-sidebar);
+  --color-group-badge: var(--color-surface-active);
   --color-danger-text: color-mix(in oklab, var(--color-danger), black 14%);
   --color-success-text: color-mix(in oklab, var(--color-success), black 28%);
   --accent-shift: black 10%;

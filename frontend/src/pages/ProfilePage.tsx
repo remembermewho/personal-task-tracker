@@ -19,11 +19,13 @@ export function ProfilePage() {
   return (
     <Page>
       <PageHeader title="Личный кабинет" subtitle={`Логин: ${me.login}`} />
-      <ProfileForm me={me} />
-      <AppearanceSection me={me} />
-      <TelegramSection me={me} />
-      <PasswordForm />
-      <SessionsSection />
+      <div className="max-w-page">
+        <ProfileForm me={me} />
+        <AppearanceSection me={me} />
+        <TelegramSection me={me} />
+        <PasswordForm />
+        <SessionsSection />
+      </div>
     </Page>
   )
 }

@@ -22,6 +22,7 @@ export function TodayPage() {
     <Page>
       <PageHeader title="Сегодня" aside={data && longDate(data.date)} />
 
+      <div className="max-w-page">
       <TaskComposer dueDate={data?.date} />
 
       {isPending && <SkeletonRows />}
@@ -30,13 +31,13 @@ export function TodayPage() {
       {data && (
         <>
           {data.overdue.length > 0 && (
-            <Group title="Просрочено" icon={<AlertIcon size={14} className="text-danger-text" />} count={data.overdue.length}>
+            <Group storageKey="group:today:overdue" title="Просрочено" icon={<AlertIcon size={14} className="text-danger-text" />} count={data.overdue.length}>
               <TaskList tasks={data.overdue} timezone={me.timezone} showProject />
             </Group>
           )}
 
           {data.today.length > 0 && (
-            <Group title="На сегодня" icon={<CalendarIcon size={14} className="text-fg-subtle" />} count={data.today.length}>
+            <Group storageKey="group:today:today" title="На сегодня" icon={<CalendarIcon size={14} className="text-fg-subtle" />} count={data.today.length}>
               <TaskList tasks={data.today} timezone={me.timezone} showProject showDue={false} />
             </Group>
           )}
@@ -51,11 +52,12 @@ export function TodayPage() {
 
           {data.upcoming_reminders.length > 0 && (
             <Group
+              storageKey="group:today:reminders"
               title="Ближайшие напоминания"
               icon={<BellIcon size={14} className="text-fg-subtle" />}
               count={data.upcoming_reminders.length}
             >
-              <ul className="-mx-2">
+              <ul>
                 {data.upcoming_reminders.map((reminder) => (
                   <ReminderRow key={reminder.id} reminder={reminder} timezone={me.timezone} />
                 ))}
@@ -64,6 +66,7 @@ export function TodayPage() {
           )}
         </>
       )}
+      </div>
     </Page>
   )
 }

@@ -12,12 +12,8 @@ export function FullScreenSpinner() {
   )
 }
 
-export function Page({ wide = false, children }: { wide?: boolean; children: ReactNode }) {
-  return (
-    <div className={`px-4 pb-12 pt-5 md:pt-6 ${wide ? 'md:px-6' : 'md:px-8'}`}>
-      <div className={`mx-auto ${wide ? 'max-w-board' : 'max-w-page'}`}>{children}</div>
-    </div>
-  )
+export function Page({ children }: { children: ReactNode }) {
+  return <div className="px-4 pb-12 pt-5 md:px-8 md:pt-6">{children}</div>
 }
 
 export function PageHeader({
@@ -32,7 +28,7 @@ export function PageHeader({
   actions?: ReactNode
 }) {
   return (
-    <header className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-line pb-4">
+    <header className="mb-4 flex min-h-[calc(var(--spacing-segment)+1.4375rem)] flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-line pb-4">
       <div className="min-w-0">
         <div className="flex flex-wrap items-baseline gap-x-3">
           <h1 className="min-w-0 text-title font-semibold break-words">{title}</h1>
