@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/remembermewho/personal-task-tracker/backend/internal/auth"
+	"github.com/remembermewho/personal-task-tracker/backend/internal/plans"
 	"github.com/remembermewho/personal-task-tracker/backend/internal/store"
 	"github.com/remembermewho/personal-task-tracker/backend/internal/timeutil"
 )
@@ -30,11 +31,35 @@ type telegramStatus struct {
 
 type meResponse struct {
 	store.User
-	Telegram telegramStatus `json:"telegram"`
+	Telegram      telegramStatus `json:"telegram"`
+	Plan          string         `json:"plan"`
+	PlanExpiresAt *time.Time     `json:"plan_expires_at"`
+	PlanUntil     *string        `json:"plan_until"`
+	Limits        plans.Limits   `json:"limits"`
+	Usage         store.Usage    `json:"usage"`
+}
+
+func planUntil(expires *time.Time, timezone string) *string {
+	if expires == nil {
+		return nil
+	}
+	until := plans.UntilDate(*expires, timeutil.Location(timezone))
+	return &until
 }
 
 func (s *Server) meFor(ctx context.Context, user store.User) (meResponse, error) {
 	resp := meResponse{User: user, Telegram: telegramStatus{Available: s.botUsername != ""}}
+	resp.Plan = user.EffectivePlan()
+	if !user.IsAdmin() {
+		resp.PlanExpiresAt = user.PlanExpiresAt
+		resp.PlanUntil = planUntil(user.PlanExpiresAt, user.Timezone)
+	}
+	resp.Limits = plans.For(resp.Plan)
+	usage, err := s.store.Usage(ctx, user.ID)
+	if err != nil {
+		return meResponse{}, err
+	}
+	resp.Usage = usage
 	link, err := s.store.TelegramLinkByUser(ctx, user.ID)
 	switch {
 	case err == nil:

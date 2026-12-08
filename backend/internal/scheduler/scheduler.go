@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/remembermewho/personal-task-tracker/backend/internal/plans"
 	"github.com/remembermewho/personal-task-tracker/backend/internal/store"
 	"github.com/remembermewho/personal-task-tracker/backend/internal/timeutil"
 )
@@ -48,9 +49,17 @@ type DigestMessage struct {
 	Today    []store.Task
 }
 
+type PlanMessage struct {
+	OldPlan string
+	Plan    string
+	Until   string
+}
+
 type Sender interface {
 	SendReminder(ctx context.Context, chatID int64, m ReminderMessage) error
 	SendDigest(ctx context.Context, chatID int64, m DigestMessage) error
+	SendPlanExpired(ctx context.Context, chatID int64, m PlanMessage) error
+	SendPlanWarning(ctx context.Context, chatID int64, m PlanMessage) error
 }
 
 type Scheduler struct {
@@ -60,6 +69,7 @@ type Scheduler struct {
 	now         func() time.Time
 	interval    time.Duration
 	lastCleanup time.Time
+	lastPlans   time.Time
 }
 
 func New(st *store.Store, sender Sender, log *slog.Logger, now func() time.Time) *Scheduler {
@@ -90,6 +100,12 @@ func (s *Scheduler) Tick(ctx context.Context) {
 		s.log.Error("process digests", "err", err)
 	}
 	now := s.now()
+	if now.Sub(s.lastPlans) >= time.Hour {
+		s.lastPlans = now
+		if err := s.ProcessPlans(ctx); err != nil && ctx.Err() == nil {
+			s.log.Error("process plan expiry", "err", err)
+		}
+	}
 	if now.Sub(s.lastCleanup) >= time.Hour {
 		s.lastCleanup = now
 		if err := s.store.DeleteExpired(ctx, now); err != nil && ctx.Err() == nil {
@@ -221,6 +237,44 @@ func (s *Scheduler) SendDigests(ctx context.Context) error {
 		}
 		if err := s.store.SetLastDigestDate(ctx, r.UserID, today); err != nil {
 			s.log.Error("mark digest sent", "user_id", r.UserID, "err", err)
+		}
+	}
+	return nil
+}
+
+func (s *Scheduler) ProcessPlans(ctx context.Context) error {
+	now := s.now().UTC()
+	expired, err := s.store.ExpirePlans(ctx, now)
+	if err != nil {
+		return fmt.Errorf("expire plans: %w", err)
+	}
+	networkDown := false
+	for _, e := range expired {
+		if e.ChatID == nil || e.Blocked || networkDown {
+			continue
+		}
+		msg := PlanMessage{OldPlan: e.Plan, Plan: plans.Basic}
+		err := s.sender.SendPlanExpired(ctx, *e.ChatID, msg)
+		s.handleSendResult(ctx, err, *e.ChatID, "plan_expired", e.UserID, &networkDown)
+	}
+
+	warn, err := s.store.PlansToWarn(ctx, now)
+	if err != nil {
+		return fmt.Errorf("load plans to warn: %w", err)
+	}
+	for _, e := range warn {
+		if e.ChatID != nil && !e.Blocked {
+			if networkDown {
+				continue
+			}
+			msg := PlanMessage{Plan: e.Plan, Until: plans.UntilDate(e.ExpiresAt, timeutil.Location(e.Timezone))}
+			err := s.sender.SendPlanWarning(ctx, *e.ChatID, msg)
+			if !s.handleSendResult(ctx, err, *e.ChatID, "plan_warning", e.UserID, &networkDown) {
+				continue
+			}
+		}
+		if err := s.store.MarkPlanWarned(ctx, e.UserID, now); err != nil {
+			s.log.Error("mark plan warned", "user_id", e.UserID, "err", err)
 		}
 	}
 	return nil

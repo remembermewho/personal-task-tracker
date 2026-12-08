@@ -9,6 +9,7 @@ import (
 	tele "gopkg.in/telebot.v3"
 
 	"github.com/remembermewho/personal-task-tracker/backend/internal/notify"
+	"github.com/remembermewho/personal-task-tracker/backend/internal/plans"
 	"github.com/remembermewho/personal-task-tracker/backend/internal/scheduler"
 	"github.com/remembermewho/personal-task-tracker/backend/internal/timeutil"
 )
@@ -102,5 +103,28 @@ func (b *Bot) SendAddedToProject(_ context.Context, chatID int64, m notify.Proje
 func (b *Bot) SendJoined(_ context.Context, chatID int64, m notify.ProjectEvent) error {
 	text := "👥 " + esc(m.ActorName) + " вступил в проект «" + esc(m.ProjectName) + "»"
 	text, markup := b.withLink(text, "Открыть", fmt.Sprintf("/projects/%d", m.ProjectID), nil)
+	return b.sendTo(chatID, text, markup)
+}
+
+func (b *Bot) SendPlanChanged(_ context.Context, chatID int64, m notify.PlanChanged) error {
+	text := "⭐ Ваш уровень изменён на «" + plans.Name(m.Plan) + "»"
+	if m.Until != nil {
+		text += " до " + plans.HumanDate(*m.Until)
+	} else {
+		text += " бессрочно"
+	}
+	text, markup := b.withLink(text, "Открыть кабинет", "/profile", nil)
+	return b.sendTo(chatID, text, markup)
+}
+
+func (b *Bot) SendPlanExpired(_ context.Context, chatID int64, m scheduler.PlanMessage) error {
+	text := "Срок уровня «" + plans.Name(m.OldPlan) + "» закончился, теперь у вас «" + plans.Name(m.Plan) + "». Все ваши данные на месте"
+	text, markup := b.withLink(text, "Открыть кабинет", "/profile", nil)
+	return b.sendTo(chatID, text, markup)
+}
+
+func (b *Bot) SendPlanWarning(_ context.Context, chatID int64, m scheduler.PlanMessage) error {
+	text := "⏳ Уровень «" + plans.Name(m.Plan) + "» действует до " + plans.HumanDate(m.Until)
+	text, markup := b.withLink(text, "Открыть кабинет", "/profile", nil)
 	return b.sendTo(chatID, text, markup)
 }

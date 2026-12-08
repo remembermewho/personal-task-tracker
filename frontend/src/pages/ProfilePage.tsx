@@ -9,6 +9,8 @@ import { toast } from '../lib/toast'
 import { MIN_PASSWORD_LENGTH, validateNewPassword } from '../lib/password'
 import { AppearanceSection } from '../components/AppearanceSection'
 import { Button } from '../components/Button'
+import { DataSection } from '../components/ExportDialog'
+import { PlanSection } from '../components/PlanSection'
 import { TimeField } from '../components/DateField'
 import { SettingsSection } from '../components/SettingsSection'
 import { FormError, Page, PageHeader, Toggle } from '../components/ui'
@@ -20,11 +22,13 @@ export function ProfilePage() {
     <Page>
       <PageHeader title="Личный кабинет" subtitle={`Логин: ${me.login}`} />
       <div className="max-w-page">
+        <PlanSection me={me} />
         <ProfileForm me={me} />
         <AppearanceSection me={me} />
         <TelegramSection me={me} />
         <PasswordForm />
         <SessionsSection />
+        <DataSection />
       </div>
     </Page>
   )

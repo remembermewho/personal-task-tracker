@@ -89,3 +89,38 @@ export function isAuthRedirectError(error: unknown): boolean {
     (error.status === 401 || (error.status === 403 && error.code === 'must_change_password'))
   )
 }
+
+function downloadName(header: string | null) {
+  const match = header?.match(/filename\*=UTF-8''([^;]+)/)
+  if (match) {
+    try {
+      return decodeURIComponent(match[1])
+    } catch {
+      return 'tasks.xlsx'
+    }
+  }
+  return header?.match(/filename="([^"]+)"/)?.[1] ?? 'tasks.xlsx'
+}
+
+export async function downloadFile(path: string): Promise<void> {
+  let response: Response
+  try {
+    response = await fetch(`/api${path}`, { headers: { 'X-Requested-With': 'fetch' }, credentials: 'include' })
+  } catch {
+    throw new ApiError(0, 'network_error', 'Нет соединения с сервером')
+  }
+  if (!response.ok) {
+    const payload: { error?: string; message?: string } = await response.json().catch(() => ({}))
+    if (response.status === 401) authHandlers?.onUnauthorized()
+    throw new ApiError(response.status, payload.error ?? 'http_error', payload.message ?? 'Не удалось выгрузить файл')
+  }
+  const blob = await response.blob()
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = downloadName(response.headers.get('Content-Disposition'))
+  document.body.append(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}

@@ -4,13 +4,13 @@ import { api, errorMessage } from '../api/client'
 import { invalidateTaskData, keys, useCurrentUser, useInvite, useMembers } from '../api/queries'
 import type { ActiveInvite, Member, Project } from '../api/types'
 import { confirmAction } from '../lib/confirm'
+import { pluralize } from '../lib/dates'
+import { formatNumber, memberLimitMessage } from '../lib/plans'
 import { toast } from '../lib/toast'
 import { Button, IconButton } from './Button'
 import { CloseIcon } from './icons'
 import { Modal } from './Modal'
 import { Avatar, Badge, SkeletonRows } from './ui'
-
-const MAX_MEMBERS = 10
 
 function memberName(member: Member) {
   return member.name || 'Без имени'
@@ -50,6 +50,11 @@ export function MembersDialog({ project, onClose, onLeave }: { project: Project;
     <Modal title="Участники" onClose={onClose}>
       {isPending && <SkeletonRows />}
       {members && (
+        <p className="mb-1 text-group text-fg-muted tabular-nums">
+          {`${members.length} из ${formatNumber(project.member_limit)} ${pluralize(project.member_limit, 'участника', 'участников', 'участников')}`}
+        </p>
+      )}
+      {members && (
         <ul className="-mx-2">
           {members.map((member) => (
             <li key={member.user_id} className="flex h-11 items-center gap-2.5 rounded-md px-2">
@@ -71,7 +76,7 @@ export function MembersDialog({ project, onClose, onLeave }: { project: Project;
 
       {owner ? (
         <>
-          <AddByLogin project={project} full={(members?.length ?? 0) >= MAX_MEMBERS} />
+          <AddByLogin project={project} full={(members?.length ?? 0) >= project.member_limit} />
           <InviteBlock project={project} />
         </>
       ) : (
@@ -135,7 +140,7 @@ function AddByLogin({ project, full }: { project: Project; full: boolean }) {
       </form>
       {(error || full) && (
         <p id="add-member-error" role="alert" className="mt-1.5 text-group text-danger-text">
-          {error ?? `В проекте уже ${MAX_MEMBERS} участников`}
+          {error ?? memberLimitMessage(project.member_limit)}
         </p>
       )}
     </section>

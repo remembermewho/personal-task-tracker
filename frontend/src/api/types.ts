@@ -9,7 +9,36 @@ export type Appearance = {
   text_size: 'normal' | 'large'
 }
 
-export type Me = Appearance & {
+export type PlanId = 'basic' | 'plus' | 'unlimited'
+
+export type PlanLimits = {
+  projects: number | null
+  shared_projects: number | null
+  members: number | null
+  open_tasks: number | null
+}
+
+export type PlanUsage = {
+  projects: number
+  shared_projects: number
+  open_tasks: number
+}
+
+export type PlanInfo = {
+  id: PlanId
+  name: string
+  limits: PlanLimits
+}
+
+export type PlanFields = {
+  plan: PlanId
+  plan_expires_at: string | null
+  plan_until: string | null
+  limits: PlanLimits
+  usage: PlanUsage
+}
+
+export type Me = Appearance & PlanFields & {
   id: number
   login: string
   name: string
@@ -45,6 +74,7 @@ export type Project = {
   member_count: number
   done_tasks: number
   total_tasks: number
+  member_limit: number
 }
 
 export type MemberRole = 'owner' | 'member'
@@ -115,7 +145,7 @@ export type TodayData = {
   upcoming_reminders: UpcomingReminder[]
 }
 
-export type AdminUser = {
+export type AdminUser = PlanFields & {
   id: number
   login: string
   name: string
@@ -151,3 +181,11 @@ export const PRIORITY_LABELS: Record<TaskPriority, string> = {
 
 export const STATUSES: TaskStatus[] = ['todo', 'in_progress', 'done']
 export const PRIORITIES: TaskPriority[] = ['high', 'medium', 'low']
+
+export const PLAN_NAMES: Record<PlanId, string> = {
+  basic: 'Базовый',
+  plus: 'Плюс',
+  unlimited: 'Без ограничений',
+}
+
+export const PLANS: PlanId[] = ['basic', 'plus', 'unlimited']

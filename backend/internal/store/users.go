@@ -2,12 +2,14 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/remembermewho/personal-task-tracker/backend/internal/db"
+	"github.com/remembermewho/personal-task-tracker/backend/internal/plans"
 )
 
 const (
@@ -35,6 +37,9 @@ type User struct {
 	TextSize           string     `json:"text_size"`
 	NotifyAssigned     bool       `json:"notify_assigned"`
 	NotifyDone         bool       `json:"notify_done"`
+	Plan               string     `json:"plan"`
+	PlanExpiresAt      *time.Time `json:"plan_expires_at"`
+	PlanWarnedAt       *time.Time `json:"-"`
 	LastDigestDate     *string    `json:"-"`
 	FailedLoginCount   int        `json:"-"`
 	LockedUntil        *time.Time `json:"-"`
@@ -46,14 +51,20 @@ func (u User) IsAdmin() bool {
 	return u.Role == RoleAdmin
 }
 
+func (u User) EffectivePlan() string {
+	return plans.Effective(u.Plan, u.IsAdmin())
+}
+
 const userColumns = `u.id, u.login, u.password_hash, u.name, u.role, u.is_blocked, u.must_change_password,
 	u.timezone, u.digest_enabled, to_char(u.digest_time, 'HH24:MI'), to_char(u.last_digest_date, 'YYYY-MM-DD'),
-	u.theme, u.accent, u.font, u.text_size, u.notify_assigned, u.notify_done, u.failed_login_count, u.locked_until, u.last_login_at, u.created_at`
+	u.theme, u.accent, u.font, u.text_size, u.notify_assigned, u.notify_done,
+	u.plan, u.plan_expires_at, u.plan_warned_at, u.failed_login_count, u.locked_until, u.last_login_at, u.created_at`
 
 func (u *User) scanTargets() []any {
 	return []any{&u.ID, &u.Login, &u.PasswordHash, &u.Name, &u.Role, &u.IsBlocked, &u.MustChangePassword,
 		&u.Timezone, &u.DigestEnabled, &u.DigestTime, &u.LastDigestDate,
-		&u.Theme, &u.Accent, &u.Font, &u.TextSize, &u.NotifyAssigned, &u.NotifyDone, &u.FailedLoginCount, &u.LockedUntil, &u.LastLoginAt, &u.CreatedAt}
+		&u.Theme, &u.Accent, &u.Font, &u.TextSize, &u.NotifyAssigned, &u.NotifyDone,
+		&u.Plan, &u.PlanExpiresAt, &u.PlanWarnedAt, &u.FailedLoginCount, &u.LockedUntil, &u.LastLoginAt, &u.CreatedAt}
 }
 
 func scanUser(row pgx.Row) (User, error) {
@@ -69,16 +80,25 @@ type NewUser struct {
 	Role               string
 	MustChangePassword bool
 	Timezone           string
+	Plan               string
+	PlanExpiresAt      *time.Time
 }
 
 func (s *Store) CreateUser(ctx context.Context, nu NewUser) (User, error) {
 	var id int64
+	plan := nu.Plan
+	if plan == "" {
+		plan = plans.Basic
+	}
+	if nu.Role == RoleAdmin {
+		plan = plans.Unlimited
+	}
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `
-			INSERT INTO users (login, name, password_hash, role, must_change_password, timezone)
-			VALUES ($1, $2, $3, $4, $5, $6)
+			INSERT INTO users (login, name, password_hash, role, must_change_password, timezone, plan, plan_expires_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 			RETURNING id`,
-			nu.Login, nu.Name, nu.PasswordHash, nu.Role, nu.MustChangePassword, nu.Timezone,
+			nu.Login, nu.Name, nu.PasswordHash, nu.Role, nu.MustChangePassword, nu.Timezone, plan, nu.PlanExpiresAt,
 		).Scan(&id)
 		if err != nil {
 			if db.IsUniqueViolation(err) {
@@ -184,19 +204,29 @@ func (s *Store) UpdateProfile(ctx context.Context, userID int64, p ProfileUpdate
 }
 
 type AdminUser struct {
-	ID             int64      `json:"id"`
-	Login          string     `json:"login"`
-	Name           string     `json:"name"`
-	Role           string     `json:"role"`
-	IsBlocked      bool       `json:"is_blocked"`
-	TelegramLinked bool       `json:"telegram_linked"`
-	LastLoginAt    *time.Time `json:"last_login_at"`
-	CreatedAt      time.Time  `json:"created_at"`
+	ID             int64        `json:"id"`
+	Login          string       `json:"login"`
+	Name           string       `json:"name"`
+	Role           string       `json:"role"`
+	IsBlocked      bool         `json:"is_blocked"`
+	TelegramLinked bool         `json:"telegram_linked"`
+	LastLoginAt    *time.Time   `json:"last_login_at"`
+	CreatedAt      time.Time    `json:"created_at"`
+	Plan           string       `json:"plan"`
+	PlanExpiresAt  *time.Time   `json:"plan_expires_at"`
+	PlanUntil      *string      `json:"plan_until"`
+	Limits         plans.Limits `json:"limits"`
+	Usage          Usage        `json:"usage"`
+	Timezone       string       `json:"-"`
 }
 
 func (s *Store) ListUsers(ctx context.Context) ([]AdminUser, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT u.id, u.login, u.name, u.role, u.is_blocked, tl.user_id IS NOT NULL, u.last_login_at, u.created_at
+		SELECT u.id, u.login, u.name, u.role, u.is_blocked, tl.user_id IS NOT NULL, u.last_login_at, u.created_at,
+			u.plan, u.plan_expires_at, u.timezone,
+			(SELECT count(*) FROM projects WHERE user_id = u.id AND NOT is_inbox AND NOT archived),
+			(SELECT count(*) FROM projects WHERE user_id = u.id AND NOT is_inbox AND NOT archived AND is_shared),
+			(SELECT count(*) FROM tasks t JOIN projects p ON p.id = t.project_id WHERE p.user_id = u.id AND t.status <> 'done')
 		FROM users u
 		LEFT JOIN telegram_links tl ON tl.user_id = u.id
 		ORDER BY u.created_at, u.id`)
@@ -205,9 +235,92 @@ func (s *Store) ListUsers(ctx context.Context) ([]AdminUser, error) {
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (AdminUser, error) {
 		var u AdminUser
-		err := row.Scan(&u.ID, &u.Login, &u.Name, &u.Role, &u.IsBlocked, &u.TelegramLinked, &u.LastLoginAt, &u.CreatedAt)
+		err := row.Scan(&u.ID, &u.Login, &u.Name, &u.Role, &u.IsBlocked, &u.TelegramLinked, &u.LastLoginAt, &u.CreatedAt,
+			&u.Plan, &u.PlanExpiresAt, &u.Timezone, &u.Usage.Projects, &u.Usage.SharedProjects, &u.Usage.OpenTasks)
+		u.Plan = plans.Effective(u.Plan, u.Role == RoleAdmin)
+		if u.Role == RoleAdmin {
+			u.PlanExpiresAt = nil
+		}
+		u.Limits = plans.For(u.Plan)
 		return u, err
 	})
+}
+
+func (s *Store) SetPlan(ctx context.Context, userID int64, plan string, expiresAt *time.Time) (User, error) {
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE users SET plan = $2, plan_expires_at = $3, plan_warned_at = NULL, updated_at = now()
+		WHERE id = $1`, userID, plan, expiresAt)
+	if err != nil {
+		return User{}, err
+	}
+	if tag.RowsAffected() == 0 {
+		return User{}, ErrNotFound
+	}
+	return s.UserByID(ctx, userID)
+}
+
+type PlanEvent struct {
+	UserID    int64
+	Plan      string
+	ExpiresAt time.Time
+	Timezone  string
+	Blocked   bool
+	ChatID    *int64
+}
+
+func (s *Store) ExpirePlans(ctx context.Context, now time.Time) ([]PlanEvent, error) {
+	rows, err := s.pool.Query(ctx, `
+		WITH expired AS (
+			SELECT id, plan, plan_expires_at FROM users
+			WHERE plan_expires_at <= $1 AND role <> 'admin'
+			FOR UPDATE
+		)
+		UPDATE users u SET plan = 'basic', plan_expires_at = NULL, plan_warned_at = NULL, updated_at = now()
+		FROM expired e
+		WHERE u.id = e.id
+		RETURNING u.id, e.plan, e.plan_expires_at, u.timezone, u.is_blocked,
+			(SELECT chat_id FROM telegram_links WHERE user_id = u.id)`, now)
+	if err != nil {
+		return nil, err
+	}
+	return collectPlanEvents(rows)
+}
+
+func collectPlanEvents(rows pgx.Rows) ([]PlanEvent, error) {
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (PlanEvent, error) {
+		var e PlanEvent
+		err := row.Scan(&e.UserID, &e.Plan, &e.ExpiresAt, &e.Timezone, &e.Blocked, &e.ChatID)
+		return e, err
+	})
+}
+
+func (s *Store) PlansToWarn(ctx context.Context, now time.Time) ([]PlanEvent, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT u.id, u.plan, u.plan_expires_at, u.timezone, u.is_blocked,
+			(SELECT chat_id FROM telegram_links WHERE user_id = u.id)
+		FROM users u
+		WHERE u.plan_expires_at > $1 AND u.plan_expires_at <= $2 AND u.plan_warned_at IS NULL AND u.role <> 'admin'
+		ORDER BY u.id`, now, now.Add(plans.WarnBefore))
+	if err != nil {
+		return nil, err
+	}
+	return collectPlanEvents(rows)
+}
+
+func (s *Store) MarkPlanWarned(ctx context.Context, userID int64, now time.Time) error {
+	_, err := s.pool.Exec(ctx, `UPDATE users SET plan_warned_at = $2 WHERE id = $1`, userID, now)
+	return err
+}
+
+func (s *Store) ChatOf(ctx context.Context, userID int64) (int64, bool, error) {
+	var chatID int64
+	err := s.pool.QueryRow(ctx, `
+		SELECT tl.chat_id FROM telegram_links tl JOIN users u ON u.id = tl.user_id
+		WHERE tl.user_id = $1 AND NOT u.is_blocked`, userID).Scan(&chatID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, nil
+	}
+	return chatID, err == nil, err
 }
 
 func (s *Store) SetBlocked(ctx context.Context, userID int64, blocked bool) error {

@@ -103,6 +103,13 @@ func (h *harness) createUser(login, password, role string, mustChange bool) stor
 	return u
 }
 
+func (h *harness) setPlan(userID int64, plan string) {
+	h.t.Helper()
+	if _, err := h.store.SetPlan(context.Background(), userID, plan, nil); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
 type client struct {
 	h    *harness
 	http *http.Client

@@ -26,7 +26,13 @@ type ProjectEvent struct {
 	ActorName   string
 }
 
+type PlanChanged struct {
+	Plan  string
+	Until *string
+}
+
 type Sender interface {
+	SendPlanChanged(ctx context.Context, chatID int64, m PlanChanged) error
 	SendAssigned(ctx context.Context, chatID int64, m Assigned) error
 	SendDone(ctx context.Context, chatID int64, m Done) error
 	SendAddedToProject(ctx context.Context, chatID int64, m ProjectEvent) error
@@ -153,4 +159,19 @@ func (n *Notifier) MemberJoined(ctx context.Context, member store.User, info sto
 		ProjectName: info.ProjectName,
 		ActorName:   DisplayName(member),
 	}), "joined", info.OwnerID)
+}
+
+func (n *Notifier) PlanChanged(ctx context.Context, userID int64, plan string, until *string) {
+	if n == nil {
+		return
+	}
+	chatID, ok, err := n.store.ChatOf(ctx, userID)
+	if err != nil {
+		n.log.Error("load plan notification chat", "user_id", userID, "err", err)
+		return
+	}
+	if !ok {
+		return
+	}
+	n.report(n.sender.SendPlanChanged(ctx, chatID, PlanChanged{Plan: plan, Until: until}), "plan", userID)
 }

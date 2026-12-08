@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/remembermewho/personal-task-tracker/backend/internal/plans"
 	"github.com/remembermewho/personal-task-tracker/backend/internal/store"
 )
 
@@ -377,6 +378,7 @@ func TestRemovedMemberLosesAccess(t *testing.T) {
 
 func TestAddMemberByLogin(t *testing.T) {
 	tm := newTeam(t)
+	tm.h.setPlan(tm.id("alice"), plans.Plus)
 	tm.h.createUser("blocked", "password-1", store.RoleUser, false)
 	if err := tm.h.store.SetBlocked(context.Background(), tm.h.mustUser("blocked").ID, true); err != nil {
 		t.Fatal(err)
@@ -412,7 +414,7 @@ func TestAddMemberByLogin(t *testing.T) {
 	tm.h.createUser("twelfth", "password-1", store.RoleUser, false)
 	addMember(t, tm.alice, p.ID, "carol")
 	r = tm.alice.do(http.MethodPost, path, map[string]string{"login": "eleventh"})
-	if r.status != http.StatusBadRequest || r.message(t) != "В проекте уже 10 участников" {
+	if r.status != http.StatusForbidden || r.message(t) != "В проекте уже 10 участников — это лимит уровня владельца" {
 		t.Fatalf("limit: %d %s", r.status, r.body)
 	}
 
@@ -478,6 +480,7 @@ func TestInviteLinks(t *testing.T) {
 
 func TestAssigneeRules(t *testing.T) {
 	tm := newTeam(t)
+	tm.h.setPlan(tm.id("alice"), plans.Plus)
 	game := createProject(t, tm.alice, "Игра", true)
 	addMember(t, tm.alice, game.ID, "bob")
 	other := createProject(t, tm.alice, "Сайт", true)

@@ -43,6 +43,7 @@ type Server struct {
 	now             func() time.Time
 	ipLimiter       *auth.IPLimiter
 	memberLimiter   *auth.IPLimiter
+	exportLimiter   *auth.IPLimiter
 	background      chan struct{}
 }
 
@@ -65,6 +66,7 @@ func New(o Options) *Server {
 		now:             now,
 		ipLimiter:       auth.NewIPLimiter(20, time.Minute),
 		memberLimiter:   auth.NewIPLimiter(20, time.Minute),
+		exportLimiter:   auth.NewIPLimiter(10, time.Minute),
 		background:      make(chan struct{}, 8),
 	}
 }
@@ -95,6 +97,9 @@ func (s *Server) Handler() http.Handler {
 				r.Post("/telegram/link", s.createTelegramLink)
 				r.Delete("/telegram/link", s.deleteTelegramLink)
 
+				r.Get("/plans", s.listPlans)
+				r.Get("/export/all", s.exportAll)
+				r.Get("/export/projects/{id}", s.exportProject)
 				r.Get("/projects", s.listProjects)
 				r.Post("/projects", s.createProject)
 				r.Patch("/projects/{id}", s.updateProject)
@@ -126,6 +131,7 @@ func (s *Server) Handler() http.Handler {
 					r.Post("/admin/users/{id}/reset-password", s.adminResetPassword)
 					r.Post("/admin/users/{id}/block", s.adminBlock)
 					r.Post("/admin/users/{id}/unblock", s.adminUnblock)
+					r.Patch("/admin/users/{id}/plan", s.adminSetPlan)
 				})
 			})
 		})

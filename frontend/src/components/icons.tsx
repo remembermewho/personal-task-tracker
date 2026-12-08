@@ -147,6 +147,22 @@ export function ArchiveIcon(props: IconProps) {
   )
 }
 
+export function DownloadIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M10 3.5v9M6.5 9l3.5 3.5L13.5 9M4 15.5h12" />
+    </Icon>
+  )
+}
+
+export function StarIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M10 3.2l2 4.3 4.6.5-3.4 3.2.9 4.6L10 13.5l-4.1 2.3.9-4.6L3.4 8l4.6-.5z" />
+    </Icon>
+  )
+}
+
 export function KeyIcon(props: IconProps) {
   return (
     <Icon {...props}>

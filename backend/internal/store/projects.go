@@ -5,13 +5,13 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/remembermewho/personal-task-tracker/backend/internal/plans"
 )
 
 const (
 	MemberOwner  = "owner"
 	MemberMember = "member"
-
-	MaxProjectMembers = 10
 )
 
 type Project struct {
@@ -29,6 +29,8 @@ type Project struct {
 	MemberCount int       `json:"member_count"`
 	DoneTasks   int       `json:"done_tasks"`
 	TotalTasks  int       `json:"total_tasks"`
+	MemberLimit int       `json:"member_limit"`
+	OwnerID     int64     `json:"-"`
 }
 
 func (p Project) IsOwner() bool {
@@ -45,7 +47,8 @@ const projectSelect = `
 		p.is_shared, pm.role, ou.name,
 		(SELECT count(*) FROM project_members m WHERE m.project_id = p.id),
 		(SELECT count(*) FROM tasks t WHERE t.project_id = p.id AND t.status = 'done'),
-		(SELECT count(*) FROM tasks t WHERE t.project_id = p.id)
+		(SELECT count(*) FROM tasks t WHERE t.project_id = p.id),
+		p.user_id, ou.role, ou.plan
 	FROM projects p
 	` + accessJoin + `
 	JOIN users ou ON ou.id = p.user_id
@@ -54,8 +57,10 @@ const projectSelect = `
 
 func scanProject(row pgx.Row) (Project, error) {
 	var p Project
+	var ownerRole, ownerPlan string
 	err := row.Scan(&p.ID, &p.Name, &p.Color, &p.IsInbox, &p.Archived, &p.Position, &p.CreatedAt, &p.OpenTasks,
-		&p.IsShared, &p.Role, &p.OwnerName, &p.MemberCount, &p.DoneTasks, &p.TotalTasks)
+		&p.IsShared, &p.Role, &p.OwnerName, &p.MemberCount, &p.DoneTasks, &p.TotalTasks, &p.OwnerID, &ownerRole, &ownerPlan)
+	p.MemberLimit = plans.For(plans.Effective(ownerPlan, ownerRole == RoleAdmin)).Members
 	return p, notFound(err)
 }
 
@@ -96,6 +101,13 @@ func (s *Store) CreateProject(ctx context.Context, userID int64, name, color str
 func (s *Store) CreateProjectShared(ctx context.Context, userID int64, name, color string, shared bool) (Project, error) {
 	var id int64
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
+		kinds := []string{plans.LimitProjects}
+		if shared {
+			kinds = append(kinds, plans.LimitSharedProjects)
+		}
+		if err := checkLimits(ctx, tx, userID, kinds...); err != nil {
+			return err
+		}
 		err := tx.QueryRow(ctx, `
 			INSERT INTO projects (user_id, name, color, is_shared, position)
 			VALUES ($1, $2, $3, $4, (SELECT COALESCE(MAX(position), 0) + 1 FROM projects WHERE user_id = $1))
@@ -140,6 +152,9 @@ func (s *Store) UpdateProject(ctx context.Context, userID, projectID int64, u Pr
 			if err := makePersonal(ctx, tx, p, time.Now()); err != nil {
 				return err
 			}
+		}
+		if err := checkLimits(ctx, tx, p.OwnerID, growth(p, u)...); err != nil {
+			return err
 		}
 		_, err = tx.Exec(ctx, `
 			UPDATE projects SET
@@ -188,4 +203,22 @@ func (s *Store) DeleteProject(ctx context.Context, userID, projectID int64) erro
 	}
 	_, err = s.pool.Exec(ctx, `DELETE FROM projects WHERE id = $2 AND user_id = $1`, userID, projectID)
 	return err
+}
+
+func growth(p Project, u ProjectUpdate) []string {
+	archived, shared := p.Archived, p.IsShared
+	if u.Archived != nil {
+		archived = *u.Archived
+	}
+	if u.IsShared != nil {
+		shared = *u.IsShared
+	}
+	var kinds []string
+	if p.Archived && !archived {
+		kinds = append(kinds, plans.LimitProjects)
+	}
+	if !archived && shared && (p.Archived || !p.IsShared) {
+		kinds = append(kinds, plans.LimitSharedProjects)
+	}
+	return kinds
 }

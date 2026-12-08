@@ -13,6 +13,7 @@ import {
   BrandMark,
   CalendarIcon,
   ChevronIcon,
+  DownloadIcon,
   InboxIcon,
   LogoutIcon,
   PencilIcon,
@@ -22,12 +23,17 @@ import {
   UserIcon,
   UsersIcon,
 } from './icons'
+import { ExportDialog } from './ExportDialog'
 import { MembersDialog } from './MembersDialog'
 import { Menu } from './Menu'
 import { ProjectDialog, type ProjectValues } from './ProjectDialog'
 import { Kbd } from './ui'
 
-type Dialog = { kind: 'create' } | { kind: 'edit'; project: Project } | { kind: 'members'; projectId: number }
+type Dialog =
+  | { kind: 'create' }
+  | { kind: 'edit'; project: Project }
+  | { kind: 'members'; projectId: number }
+  | { kind: 'export'; project: Project }
 
 const itemBase = 'flex h-nav w-full items-center gap-2 rounded-md px-2 text-left text-body font-medium transition-colors'
 const itemIdle = 'text-fg-muted hover:bg-sidebar-hover'
@@ -46,7 +52,8 @@ export function Sidebar({ onNewTask, onNavigate }: { onNewTask: () => void; onNa
   const [showArchived, setShowArchived] = useState(false)
   const projectMatch = useMatch('/projects/:id')
 
-  const refreshProjects = () => queryClient.invalidateQueries({ queryKey: keys.projects })
+  const refreshProjects = () =>
+    Promise.all([queryClient.invalidateQueries({ queryKey: keys.projects }), queryClient.invalidateQueries({ queryKey: keys.me })])
 
   const createProject = useMutation({
     mutationFn: (body: ProjectValues) => api<Project>('/projects', { method: 'POST', body }),
@@ -131,6 +138,7 @@ export function Sidebar({ onNewTask, onNavigate }: { onNewTask: () => void; onNa
       onArchive={() => updateProject.mutate({ id: project.id, archived: !project.archived })}
       onDelete={() => askDeleteProject(project)}
       onLeave={() => askLeaveProject(project)}
+      onExport={() => setDialog({ kind: 'export', project })}
     />
   )
 
@@ -217,6 +225,8 @@ export function Sidebar({ onNewTask, onNavigate }: { onNewTask: () => void; onNa
         <ProjectDialog
           title="Новый проект"
           submitText="Создать"
+          isNew
+          plan={me ?? undefined}
           pending={createProject.isPending}
           onClose={() => setDialog(null)}
           onSubmit={(values) => createProject.mutate(values)}
@@ -230,12 +240,15 @@ export function Sidebar({ onNewTask, onNavigate }: { onNewTask: () => void; onNa
           initialShared={dialog.project.is_shared}
           sharedLocked={dialog.project.is_shared && dialog.project.member_count > 1}
           showShared={!dialog.project.is_inbox}
+          plan={me ?? undefined}
+          archived={dialog.project.archived}
           submitText="Сохранить"
           pending={updateProject.isPending}
           onClose={() => setDialog(null)}
           onSubmit={(values) => updateProject.mutate({ id: dialog.project.id, ...values })}
         />
       )}
+      {dialog?.kind === 'export' && <ExportDialog project={dialog.project} onClose={() => setDialog(null)} />}
       {membersProject && (
         <MembersDialog project={membersProject} onClose={() => setDialog(null)} onLeave={() => askLeaveProject(membersProject)} />
       )}
@@ -277,6 +290,7 @@ function ProjectItem({
   onArchive,
   onDelete,
   onLeave,
+  onExport,
 }: {
   project: Project
   onNavigate?: () => void
@@ -285,14 +299,17 @@ function ProjectItem({
   onArchive: () => void
   onDelete: () => void
   onLeave: () => void
+  onExport: () => void
 }) {
   const members = { label: 'Участники', icon: <UsersIcon size={14} />, onSelect: onMembers }
+  const exportItem = { label: 'Выгрузить в Excel', icon: <DownloadIcon size={14} />, onSelect: onExport }
   const items =
     project.role !== 'owner'
-      ? [members, { label: 'Покинуть проект', icon: <LogoutIcon size={14} />, danger: true, onSelect: onLeave }]
+      ? [members, exportItem, { label: 'Покинуть проект', icon: <LogoutIcon size={14} />, danger: true, onSelect: onLeave }]
       : [
           { label: 'Название и цвет', icon: <PencilIcon size={14} />, onSelect: onEdit },
           ...(project.is_shared ? [members] : []),
+          exportItem,
           { label: project.archived ? 'Вернуть из архива' : 'В архив', icon: <ArchiveIcon size={14} />, onSelect: onArchive },
           { label: 'Удалить', icon: <TrashIcon size={14} />, danger: true, onSelect: onDelete },
         ]

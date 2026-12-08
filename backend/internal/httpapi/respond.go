@@ -3,7 +3,6 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/remembermewho/personal-task-tracker/backend/internal/plans"
 	"github.com/remembermewho/personal-task-tracker/backend/internal/store"
 )
 
@@ -68,7 +68,32 @@ func pathID(r *http.Request, name string) (int64, bool) {
 	return id, true
 }
 
+type limitBody struct {
+	Error   string `json:"error"`
+	Limit   string `json:"limit"`
+	Max     int    `json:"max"`
+	Used    int    `json:"used"`
+	Plan    string `json:"plan"`
+	Message string `json:"message"`
+}
+
+func writeLimit(w http.ResponseWriter, e *store.LimitError, joining bool) {
+	writeJSON(w, http.StatusForbidden, limitBody{
+		Error:   "plan_limit",
+		Limit:   e.Limit,
+		Max:     e.Max,
+		Used:    e.Used,
+		Plan:    e.Plan,
+		Message: plans.Message(e.Limit, e.Plan, e.Max, joining),
+	})
+}
+
 func (s *Server) storeError(w http.ResponseWriter, r *http.Request, err error) {
+	var limit *store.LimitError
+	if errors.As(err, &limit) {
+		writeLimit(w, limit, false)
+		return
+	}
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		notFoundError(w)
@@ -90,8 +115,6 @@ func (s *Server) storeError(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, "already_member", "Он уже в проекте")
 	case errors.Is(err, store.ErrSelf):
 		writeError(w, http.StatusBadRequest, "self", "Это вы")
-	case errors.Is(err, store.ErrMembersLimit):
-		writeError(w, http.StatusBadRequest, "members_limit", fmt.Sprintf("В проекте уже %d участников", store.MaxProjectMembers))
 	case errors.Is(err, store.ErrOwnerCannotLeave):
 		writeError(w, http.StatusBadRequest, "owner_cannot_leave", "Владелец не может покинуть свой проект")
 	case errors.Is(err, store.ErrInviteInvalid):

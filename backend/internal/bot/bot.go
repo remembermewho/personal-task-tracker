@@ -18,6 +18,7 @@ import (
 
 	"github.com/remembermewho/personal-task-tracker/backend/internal/auth"
 	"github.com/remembermewho/personal-task-tracker/backend/internal/notify"
+	"github.com/remembermewho/personal-task-tracker/backend/internal/plans"
 	"github.com/remembermewho/personal-task-tracker/backend/internal/store"
 	"github.com/remembermewho/personal-task-tracker/backend/internal/timeutil"
 )
@@ -905,6 +906,12 @@ func (b *Bot) finishNewTask(ctx context.Context, c tele.Context, u store.User, d
 	chatID := c.Chat().ID
 	now := b.now()
 	task, err := b.store.CreateTask(ctx, u.ID, d.projectID, store.TaskInput{Title: d.title, DueDate: d.due, AssigneeID: d.assigneeID}, now)
+	var limit *store.LimitError
+	if errors.As(err, &limit) {
+		b.dialogs.clear(chatID)
+		text, markup := b.withLink(esc(plans.Message(limit.Limit, limit.Plan, limit.Max, false)), "Открыть кабинет", "/profile", nil)
+		return "Достигнут лимит уровня", b.edit(c, text, markup)
+	}
 	if err != nil {
 		return "", err
 	}

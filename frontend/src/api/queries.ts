@@ -1,6 +1,6 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { api, ApiError } from './client'
-import type { ActiveInvite, AdminUser, Me, Member, Project, Reminder, Task, TaskStatus, TodayData } from './types'
+import type { ActiveInvite, AdminUser, Me, Member, PlanInfo, Project, Reminder, Task, TaskStatus, TodayData } from './types'
 
 export const LIVE_INTERVAL = 30_000
 
@@ -15,6 +15,11 @@ export const keys = {
   members: (projectId: number) => ['members', projectId] as const,
   invite: (projectId: number) => ['invite', projectId] as const,
   inviteURL: (projectId: number) => ['invite-url', projectId] as const,
+  plans: ['plans'] as const,
+}
+
+export function usePlans() {
+  return useQuery({ queryKey: keys.plans, queryFn: () => api<PlanInfo[]>('/plans'), staleTime: Infinity })
 }
 
 export function useMe() {
@@ -88,7 +93,7 @@ export function useAdminUsers() {
   return useQuery({ queryKey: keys.adminUsers, queryFn: () => api<AdminUser[]>('/admin/users') })
 }
 
-const taskRelatedRoots = ['tasks', 'task', 'today', 'projects', 'reminders', 'members']
+const taskRelatedRoots = ['tasks', 'task', 'today', 'projects', 'reminders', 'members', 'me']
 
 export function invalidateTaskData(queryClient: QueryClient) {
   return queryClient.invalidateQueries({

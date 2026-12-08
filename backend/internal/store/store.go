@@ -22,7 +22,6 @@ var (
 	ErrUserNotFound        = errors.New("user not found")
 	ErrSelf                = errors.New("cannot add yourself")
 	ErrAlreadyMember       = errors.New("user is already a member")
-	ErrMembersLimit        = errors.New("too many members")
 	ErrOwnerCannotLeave    = errors.New("owner cannot leave the project")
 	ErrInviteInvalid       = errors.New("invite is invalid")
 	ErrAssigneeNotMember   = errors.New("assignee is not a project member")

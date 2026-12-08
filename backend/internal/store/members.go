@@ -58,13 +58,9 @@ func lockOwnedSharedProject(ctx context.Context, tx pgx.Tx, userID, projectID in
 	return p, nil
 }
 
-func addMember(ctx context.Context, tx pgx.Tx, projectID, userID int64, now time.Time) error {
-	var count int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM project_members WHERE project_id = $1`, projectID).Scan(&count); err != nil {
+func addMember(ctx context.Context, tx pgx.Tx, projectID, ownerID, userID int64, now time.Time) error {
+	if err := checkMemberLimit(ctx, tx, projectID, ownerID); err != nil {
 		return err
-	}
-	if count >= MaxProjectMembers {
-		return ErrMembersLimit
 	}
 	_, err := tx.Exec(ctx, `
 		INSERT INTO project_members (project_id, user_id, role, joined_at) VALUES ($1, $2, 'member', $3)`,
@@ -106,7 +102,7 @@ func (s *Store) AddMemberByLogin(ctx context.Context, userID, projectID int64, l
 		if member {
 			return ErrAlreadyMember
 		}
-		if err := addMember(ctx, tx, p.ID, target, now); err != nil {
+		if err := addMember(ctx, tx, p.ID, p.OwnerID, target, now); err != nil {
 			return err
 		}
 		return tx.QueryRow(ctx, `
@@ -269,7 +265,7 @@ func (s *Store) AcceptInvite(ctx context.Context, userID int64, tokenHash string
 		if err != nil || info.IsMember {
 			return err
 		}
-		if err := addMember(ctx, tx, info.ProjectID, userID, now); err != nil {
+		if err := addMember(ctx, tx, info.ProjectID, info.OwnerID, userID, now); err != nil {
 			return err
 		}
 		joined = true

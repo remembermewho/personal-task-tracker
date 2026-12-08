@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -176,6 +177,11 @@ func (s *Server) acceptInvite(w http.ResponseWriter, r *http.Request) {
 	}
 	user := identity(r).User
 	info, joined, err := s.store.AcceptInvite(r.Context(), user.ID, s.hasher.Hash(token), s.now())
+	var limit *store.LimitError
+	if errors.As(err, &limit) {
+		writeLimit(w, limit, true)
+		return
+	}
 	if err != nil {
 		s.storeError(w, r, err)
 		return

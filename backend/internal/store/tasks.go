@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/remembermewho/personal-task-tracker/backend/internal/plans"
 )
 
 const (
@@ -212,6 +214,11 @@ func (s *Store) CreateTask(ctx context.Context, userID, projectID int64, in Task
 				return err
 			}
 		}
+		if in.Status != StatusDone {
+			if err := checkLimits(ctx, tx, p.OwnerID, plans.LimitOpenTasks); err != nil {
+				return err
+			}
+		}
 		return tx.QueryRow(ctx, `
 			INSERT INTO tasks (project_id, title, description, status, priority, due_date, completed_at, position,
 				created_at, updated_at, assignee_id, created_by)
@@ -282,6 +289,7 @@ func (s *Store) UpdateTaskChange(ctx context.Context, userID, taskID int64, u Ta
 		if err != nil {
 			return err
 		}
+		currentOwner := target.OwnerID
 		if u.ProjectID != nil && *u.ProjectID != cur.ProjectID {
 			target, err = getProjectTx(ctx, tx, userID, *u.ProjectID)
 			if err != nil {
@@ -328,6 +336,12 @@ func (s *Store) UpdateTaskChange(ctx context.Context, userID, taskID int64, u Ta
 			next.CompletedAt = &now
 		case next.Status != StatusDone:
 			next.CompletedAt = nil
+		}
+
+		if next.Status != StatusDone && (cur.Status == StatusDone || target.OwnerID != currentOwner) {
+			if err := checkLimits(ctx, tx, target.OwnerID, plans.LimitOpenTasks); err != nil {
+				return err
+			}
 		}
 
 		edited := next.ProjectID != cur.ProjectID || next.Title != cur.Title || next.Description != cur.Description ||
@@ -421,4 +435,49 @@ func (s *Store) DeleteTask(ctx context.Context, userID, taskID int64) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+type ProjectTasks struct {
+	Project Project
+	Tasks   []Task
+}
+
+func (s *Store) ExportProjects(ctx context.Context, userID, projectID int64, includeDone, includeArchived bool) ([]ProjectTasks, error) {
+	var projects []Project
+	if projectID != 0 {
+		p, err := s.GetProject(ctx, userID, projectID)
+		if err != nil {
+			return nil, err
+		}
+		projects = []Project{p}
+	} else {
+		all, err := s.ListProjects(ctx, userID)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range all {
+			if includeArchived || !p.Archived {
+				projects = append(projects, p)
+			}
+		}
+	}
+	ids := make([]int64, len(projects))
+	for i, p := range projects {
+		ids[i] = p.ID
+	}
+	tasks, err := s.queryTasks(ctx, `
+		WHERE t.project_id = ANY($2) AND ($3 OR t.status <> 'done')
+		ORDER BY `+taskStatusOrder+`, t.due_date NULLS LAST, t.position, t.id`, userID, ids, includeDone)
+	if err != nil {
+		return nil, err
+	}
+	byProject := make(map[int64][]Task, len(projects))
+	for _, t := range tasks {
+		byProject[t.ProjectID] = append(byProject[t.ProjectID], t)
+	}
+	out := make([]ProjectTasks, len(projects))
+	for i, p := range projects {
+		out[i] = ProjectTasks{Project: p, Tasks: byProject[p.ID]}
+	}
+	return out, nil
 }
